@@ -18,6 +18,7 @@ import {
   type Hint,
 } from "./dom.ts";
 
+export const LOW_AGREEMENT = "本文候補の一致度が低い";
 type Detail = CrawlSite["detail"];
 export type Template = {
   origin: string;
@@ -247,7 +248,7 @@ export function learnDetail(samples: Sample[], previous?: Template, hints?: Hint
       const review = [];
       if (samples.length < 2) review.push("記事が1件のみ");
       if (chosen.common > 0.7) review.push("記事間の共通テキストが多い");
-      if (chosen.minAgreement < 0.55) review.push("本文候補の一致度が低い");
+      if (chosen.minAgreement < 0.55) review.push(LOW_AGREEMENT);
       return {
         template,
         method: healthy ? "reuse" : prior ? "similo" : previous ? "defuddle-fallback" : "defuddle",
