@@ -11,7 +11,7 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 
 ## プレリサーチと本調査
 
-- プレリサーチの依頼では、ランク付き候補を `survey:bake` の `--pre-research` で本調査用の案にする。保存ページがあれば `--work DIR` を付ける。新しい出力先の `site.json`、根拠を記録した `pre-research.json`、ルートの `review.csv` を渡し、未確認の範囲を報告する。採否は保留し、`_status.json` は作らない。[提出手順](../../../experiments/survey-site/auto/README.md#本調査に定義案を渡す) を参照
+- プレリサーチの依頼では、ランク付き候補を `survey:bake` の `--pre-research` で本調査用の案にする。保存ページがあれば `--work DIR` を付ける。一覧のタイトルと日付も補うときは `--metadata` を追加し、補完後の `inferredList` と取得例を確認する。新しい出力先の `site.json`、根拠を記録した `pre-research.json`、ルートの `review.csv` を渡し、未確認の範囲を報告する。採否は保留し、`_status.json` は作らない。[提出手順](../../../experiments/survey-site/auto/README.md#本調査に定義案を渡す) を参照
 - 本調査で案を受け取ったら、作業用コピーで `review.csv` の差分と `detailSource`、対象外の `untouchedSeeds` を確認する。`survey:check` で保存分を検査し、一覧のメニュー混入・抜け、題名・日付、PDF、ページ送り、本文の欠けや不要部分を実例で確かめる。未保存と抽出失敗を区別する。元定義とURLが一致しても自動採用しない。以下の通常手順に沿って修正・再検査し、本調査の結論を記録する
 
 ## LLM なしの定義生成

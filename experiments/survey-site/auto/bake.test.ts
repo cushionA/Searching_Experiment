@@ -218,3 +218,28 @@ it("保存ページなしの案は未比較とし、見本や検査済みの記�
   });
   expect(await readFile(resolve(root, "review.csv"), "utf8")).toContain("未比較");
 });
+
+it("一覧の補完は保存済みの行だけで行い、順位決定時の候補を残す", async () => {
+  const raw = { articleLink: "ul > li > a" };
+  const input = await save("data.json", { seed, listCandidates: [{ list: raw, count: 2 }] });
+  const opts = { out, code: base.code, metadata: true, preResearch: true };
+  await expect(bake(input, opts)).rejects.toThrow("--work");
+  await save("pages.json", {
+    crawlDate: "2026-12-01",
+    pages: { [seed]: { status: 200, file: "index.html" } },
+  });
+  await save(
+    "index.html",
+    '<ul><li><time>2026-11-20</time><a href="x">甲</a></li><li><time>2026-11-19</time><a href="y">乙</a></li></ul>',
+  );
+  const { root } = await bake(input, { ...opts, work: out });
+  const dir = resolve(root, base.code);
+  const site = (await loadSiteDef(resolve(dir, "site.json"))).site!;
+  expect(site.list?.date).toBe("time");
+  const report = JSON.parse(await readFile(resolve(dir, "pre-research.json"), "utf8"));
+  expect(report.proposals[0]).toMatchObject({
+    listCandidates: [{ list: raw }],
+    inferredList: site.list,
+    evidence: { withDate: 2 },
+  });
+});

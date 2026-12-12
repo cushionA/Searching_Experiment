@@ -11,6 +11,7 @@ import {
 import { parseSiteDef, RESULTS_DIR, SURVEY_SITE_CODE_PATTERN } from "../survey/results.ts";
 import { expandSeedUrl, openPages } from "../src/pages.ts";
 import { extractListItems, extractRows } from "../src/selectors.ts";
+import { inferListMetadata } from "./list-metadata.ts";
 import { documentOf } from "./dom.ts";
 import { listEvidence, reviewCsv } from "./pre-research.ts";
 
@@ -36,6 +37,7 @@ type Options = {
   work?: string;
   out?: string;
   preResearch?: boolean;
+  metadata?: boolean;
 };
 type Base = Omit<CrawlSite, "isEnabled"> & {
   isEnabled?: boolean;
@@ -190,6 +192,7 @@ export async function bake(input: string, opts: Options = {}) {
   const groups = new Map<string, { base: Base; picks: Picked[] }>();
   const seen = new Set<string>();
   const pages = work ? await openPages(work, false) : undefined;
+  if (opts.metadata && !pages) throw Error("--metadata には --work が必要です");
   const rows = await reports(input);
   for (const row of rows) {
     const url = row.seed ?? (rows.length === 1 ? seed : undefined);
@@ -206,9 +209,20 @@ export async function bake(input: string, opts: Options = {}) {
       throw Error(url + " " + (row.error ?? "listCandidates が必要です"));
     const selected = row.listCandidates[pick.rank - 1];
     if (!selected) throw Error("候補の範囲外 " + url + " " + pick.rank + "位");
-    const list = listOnly.assert(selected.list);
+    let list = listOnly.assert(selected.list);
     if (!list.articleLink || list.rowAsArticle || list.pageAsArticle || list.childLists)
       throw Error("記事リンクの一覧候補が必要です " + url);
+    if (opts.metadata && pages) {
+      const saved = await pages.get(expandSeedUrl(url, pages.crawlDate));
+      if (!saved.text || saved.pdf || saved.status !== 200)
+        throw Error("保存HTMLが必要です " + url);
+      const page = documentOf({ url: saved.url, html: saved.text });
+      try {
+        list = inferListMetadata(page, list, pages.crawlDate);
+      } finally {
+        page.defaultView?.close();
+      }
+    }
     const target = pick.code ?? code;
     if (code && code !== target) throw Error("サイトコード指定が競合 " + url);
     const matches = base
@@ -306,6 +320,7 @@ export async function bake(input: string, opts: Options = {}) {
           seed: p.seed,
           rank: p.rank,
           reason: p.reason,
+          inferredList: opts.metadata ? p.list : undefined,
           previousList: base ? p.previousList : undefined,
           evidence: p.evidence ?? null,
           review: p.review,
@@ -346,6 +361,7 @@ if (import.meta.main) {
         work: { type: "string" },
         out: { type: "string" },
         "pre-research": { type: "boolean" },
+        metadata: { type: "boolean" },
       },
     });
     if (positionals.length !== 1 || (values.rank !== undefined && values.ranks !== undefined))

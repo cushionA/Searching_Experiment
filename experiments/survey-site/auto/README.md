@@ -56,6 +56,19 @@ npm run survey:bake -- list-comparisons.jsonl --base survey_results \
 }
 ```
 
+### 一覧のタイトルと日付を補う
+
+```bash
+npm run survey:bake -- list-comparisons.jsonl --base survey_results \
+  --ranks ranks.json --work 保存ページのディレクトリ --metadata --pre-research --out ./exports
+```
+
+`--metadata` は選択済みの一覧候補と保存HTMLから、未指定の `list.title`、`list.date` 等を推定する。元定義のセレクタや記事ページは推定に使わない。順位、ページ送り、本文設定を維持する。省略すると従来どおり候補をそのまま使う。
+
+- タイトルは既定のリンク文字列に日付やカテゴリが混ざる場合や、リンクが「詳細」だけの場合に見出しなどを探す。全行で同じCSSが使えることを確認する。
+- 日付は time 要素、日付だけのセル、公示日などのラベル、直前の dt、号数に続く発行日を調べる。和暦・西暦に対応し、競合する日付や締切の表記は保留する場合がある。行内の日付は2件以上かつ8割以上の行で根拠が必要。日付の意味は本調査でも確認する。
+- 2件未満や `allLinks` の一覧は補完しない。補完後に全行を再抽出し、URL・照合キー・順序が一つでも変わればその案を使わない。`--pre-research` では `listCandidates` と `listDiffs` が順位決定時、`inferredList` と `evidence` が補完後。検査は保存したページに限られる。
+
 ### 本調査に定義案を渡す
 
 ```bash
