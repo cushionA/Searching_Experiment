@@ -6,10 +6,8 @@ import { resolve } from "node:path";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { RESULTS_DIR } from "../survey/results.ts";
 import { resolveHttpUrl } from "../src/items.ts";
-import { textOf } from "./dom.ts";
+import { getMenu, evaluateList } from "./menu-data.ts";
 import { probeList } from "./list-probe.ts";
-import { extractListItems } from "../src/selectors.ts";
-import type { CrawlSite } from "../shared/crawl-site.ts";
 
 const dir = process.argv[2];
 if (!dir) throw Error("npm run survey:menus -- <article-extraction-benchmark の場所>");
@@ -28,22 +26,6 @@ const articles = [
 ];
 const short = ["公募", "お知らせ", "記者発表", "新着情報", "会議資料", "採用案内"];
 
-function getMenu(page: Document) {
-  const blocks = [...page.querySelectorAll("header,nav,[role=navigation]")];
-  // 最大のメニューを選ぶ。ヘッダーとその中の nav は重複させない。
-  const menus = blocks.map((block) => {
-    const links = new Map<string, string>();
-    for (const a of block.querySelectorAll("a[href]")) {
-      const url = resolveHttpUrl(a.getAttribute("href"), page.baseURI);
-      if (url && textOf(a) && url.split("#")[0] !== page.URL.split("#")[0])
-        links.set(url, textOf(a));
-    }
-    return { labels: [...links.values()], urls: [...links.keys()], html: block.outerHTML };
-  });
-  return menus
-    .filter((m) => m.labels.length >= 5)
-    .sort((a, b) => b.labels.length - a.labels.length)[0];
-}
 const conditions = ["original", "dated", "undated", "mixed", "short", "menuOnly"] as const;
 type Condition = (typeof conditions)[number];
 function trial(menu: { labels: string[]; html: string }, condition: Condition) {
@@ -86,23 +68,7 @@ function trial(menu: { labels: string[]; html: string }, condition: Condition) {
   }
   function evaluate(mode: "repeat" | "context") {
     const { list, reason } = probeList(page, crawlDate, mode);
-    if (!list) return { outcome: "hold", reason };
-    const site: CrawlSite = {
-      code: "C-001",
-      name: "fixture",
-      url: pageUrl,
-      publisherOrder: 1,
-      isEnabled: true,
-      browser: "axios",
-      proxy: "none",
-      seeds: [{ url: pageUrl, format: "html" }],
-      list,
-      detail: { title: "h1" },
-    };
-    const { items } = extractListItems({ page, pageUrl, site, crawlDate });
-    const exact =
-      gold.size > 0 && items.length === gold.size && items.every((item) => gold.has(item.url));
-    return { outcome: exact ? "exact" : "wrong", selector: list.item };
+    return evaluateList(page, crawlDate, gold, { list, reason });
   }
   const result = { condition, repeat: evaluate("repeat"), context: evaluate("context") };
   dom.window.close();

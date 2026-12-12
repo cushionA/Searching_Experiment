@@ -10,6 +10,7 @@ try {
     options: {
       seed: { type: "string" },
       name: { type: "string" },
+      reference: { type: "string" },
       template: { type: "string" },
       work: { type: "string" },
       limit: { type: "string", default: "5" },
@@ -17,11 +18,14 @@ try {
   });
   const [code] = positionals;
   if (!values.seed || positionals.length !== 1)
-    throw Error("npm run survey:generate -- G1-001 --seed URL [--work DIR] [--template FILE]");
+    throw Error(
+      "npm run survey:generate -- G1-001 --seed URL [--work DIR] [--template FILE] [--reference URL]",
+    );
   const { template, ...result } = await generate({
     code,
     seed: values.seed,
     name: values.name,
+    reference: values.reference,
     limit: Number(values.limit),
     output: RESULTS_DIR,
     work: resolve(values.work ?? resolve(RESULTS_DIR, code, "work")),

@@ -123,3 +123,24 @@ it("記事固有の ID を避け、元の要素が消えたあとも本文を探
   expect(next.template.detail.body?.[0]).not.toBe(".story");
   expect(next.template.fingerprint.length).toBeGreaterThan(200);
 });
+
+it("指定した比較ページと一覧だけで候補を絞り、記事検査と比較の根拠を保存する", async () => {
+  const seed = "https://city.example/news/";
+  const reference = seed + "101";
+  const result = await generate({
+    seed,
+    reference,
+    output,
+    code: "G1-001",
+    work: resolve(import.meta.dirname, "../fixtures/distinct/work"),
+  });
+  expect(result.site.list?.item).toBe("#block-b > li");
+  expect(result.verdict).toBe("ok");
+  const checks = await loadChecks(resolve(result.dir, "checks.json"));
+  expect(checks.observation?.seeds[0].items.map((i) => i.url)).toEqual(
+    [101, 102, 103, 104, 105, 106].map((i) => seed + i),
+  );
+  const report = JSON.parse(await readFile(resolve(result.dir, "generation.json"), "utf8"));
+  expect(report.reference).toBe(reference);
+  expect(report.listProbe.candidates[0].evidence.repeated).toBe(4);
+});

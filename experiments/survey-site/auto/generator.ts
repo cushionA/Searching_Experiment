@@ -9,6 +9,7 @@ import { judgeSite } from "../survey/judge.ts";
 import { observeSite } from "../survey/observe.ts";
 import { learnDetail, type Template } from "./detail.ts";
 import { documentOf, type Sample } from "./dom.ts";
+import { probeList } from "./list-probe.ts";
 import { inferList } from "./list.ts";
 
 type Options = {
@@ -18,6 +19,7 @@ type Options = {
   output: string;
   name?: string;
   previous?: Template;
+  reference?: string;
   limit?: number;
 };
 
@@ -25,7 +27,16 @@ export async function saveJson(path: string, value: unknown) {
   await writeFile(path, JSON.stringify(value, null, 2) + "\n");
 }
 
-export async function generate({ code, seed, work, output, name, previous, limit = 5 }: Options) {
+export async function generate({
+  code,
+  seed,
+  work,
+  output,
+  name,
+  previous,
+  reference,
+  limit = 5,
+}: Options) {
   if (!SURVEY_SITE_CODE_PATTERN.test(code)) throw Error("サイトコードは G1-001 または C-001 形式");
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw Error("記事数は1〜20件");
   const pages = await openPages(work, false);
@@ -49,17 +60,28 @@ export async function generate({ code, seed, work, output, name, previous, limit
     seeds: [{ url: seed, format: rss ? "rss" : "html" }],
     detail: { title: "h1" },
   };
-  function readItems() {
+  let listProbe: ReturnType<typeof probeList> | undefined;
+  if (reference !== undefined && rss) throw Error("比較ページの指定は HTML 一覧のみ対応しています");
+  async function readItems() {
     if (rss) return extractFeedItems({ xml: seedPage.text, feedUrl: url.href, site, crawlDate });
     const page = documentOf({ url: url.href, html: seedPage.text });
+    let comparison: Document | undefined;
     try {
-      site.list = inferList(page, savedUrls, crawlDate);
+      if (reference !== undefined) {
+        const ref = await pages.get(expandSeedUrl(reference, crawlDate));
+        if (ref.status !== 200 || ref.pdf || !ref.text) throw Error("比較ページを読み取れません");
+        comparison = documentOf({ url: ref.url, html: ref.text });
+        listProbe = probeList(page, crawlDate, "distinct", comparison);
+        if (!listProbe.list) throw Error("一覧を保留: " + listProbe.reason);
+        site.list = listProbe.list;
+      } else site.list = inferList(page, savedUrls, crawlDate);
       return extractListItems({ page, pageUrl: url.href, site, crawlDate }).items;
     } finally {
+      comparison?.defaultView?.close();
       page.defaultView?.close();
     }
   }
-  const items = readItems();
+  const items = await readItems();
   const samples: Sample[] = [];
   const used = new Set<string>();
   for (const item of items) {
@@ -111,6 +133,8 @@ export async function generate({ code, seed, work, output, name, previous, limit
   await saveJson(resolve(dir, "template.json"), template);
   await saveJson(resolve(dir, "generation.json"), {
     ...report,
+    reference,
+    listProbe,
     samples: samples.map((s) => s.url),
   });
   return {

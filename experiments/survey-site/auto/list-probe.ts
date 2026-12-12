@@ -1,6 +1,7 @@
 // 保存済み記事のURLを使わず、同じ親の下で反復する行を比較する。
 import { readFile } from "node:fs/promises";
 import type { CrawlList } from "../shared/crawl-site.ts";
+import { urlKey } from "../shared/url-key.ts";
 import { parseSiteDate } from "../shared/parse-site-date.ts";
 import { toJstDateString } from "../shared/date.ts";
 import { resolveHttpUrl } from "../src/items.ts";
@@ -47,7 +48,7 @@ function scopedSelector(page: Document, rows: Row[]) {
   }
 }
 
-function assess(rows: Row[], crawlDate: string, otherUrls: Set<string>) {
+function assess(rows: Row[], crawlDate: string, shared: number) {
   const parent = rows[0].item.parentElement!;
   const dates = rows.map(({ item }) => {
     for (const el of item.querySelectorAll("time,[datetime],.date,span,td")) {
@@ -67,7 +68,6 @@ function assess(rows: Row[], crawlDate: string, otherUrls: Set<string>) {
   const controls = rows.filter((r) => control.test(r.label.normalize("NFKC"))).length / rows.length;
   const titles = rows.filter((r) => r.label.length >= 12).length / rows.length;
   const count = rows.length;
-  const shared = rows.filter((r) => otherUrls.has(r.url)).length / count;
   // 数が多いことだけで巨大なメニューが勝たないよう、件数の寄与は飽和させる。
   const score =
     Math.min(1, count / 6) +
@@ -88,22 +88,101 @@ function assess(rows: Row[], crawlDate: string, otherUrls: Set<string>) {
   return { score, date, count, dated, descending, nav, menu, main, controls, titles, shared };
 }
 
+// 文字や装飾を無視して、行から記事リンクに至るタグ列が同じものを数える。
+// 同一 URL の表記違いと同じラベルの反復だけでは記事の根拠にしない。
+function distinctRows(rows: Row[], otherUrls: Set<string>) {
+  const byUrl = new Map<string, Row>();
+  for (const row of rows) byUrl.set(urlKey(row.url), row);
+  const paths = new Map<string, Set<string>>();
+  let sharedCount = 0;
+  for (const [url, row] of byUrl) {
+    if (otherUrls.has(url)) {
+      sharedCount++;
+      continue;
+    }
+    if (control.test(row.label.normalize("NFKC"))) continue;
+    const tags = [];
+    for (let el: Element | null = row.link; el; el = el.parentElement) {
+      tags.push(el.localName);
+      if (el === row.item) break;
+    }
+    const path = tags.reverse().join(">");
+    const labels = paths.get(path) ?? new Set<string>();
+    labels.add(row.label);
+    paths.set(path, labels);
+  }
+  const residual = byUrl.size - sharedCount;
+  const repeated = Math.max(0, ...[...paths.values()].map((labels) => labels.size));
+  return { sharedCount, residual, repeated, uniqueCount: byUrl.size };
+}
+
+// 関連記事など、URL だけ入れ替わる共通欄の候補。行から近い安定した
+// ID・クラスとタグ列を結び、単に ul > li があるだけでは共通欄と決めない。
+function layoutKeys(rows: Row[]) {
+  const keys: string[] = [];
+  let path = "";
+  let el: Element | null = rows[0].item;
+  for (let depth = 0; el && depth <= 3 && el.localName !== "body"; depth++, el = el.parentElement) {
+    path = el.localName + path;
+    for (const marker of selectors(el).filter((s) => /^[.#][\w-]+$/.test(s))) {
+      keys.push(marker + " " + path);
+    }
+    path = ">" + path;
+  }
+  return keys;
+}
+
 export function probeList(
   page: Document,
   crawlDate: string,
-  mode: "repeat" | "context" = "context",
+  mode: "repeat" | "context" | "residual" | "distinct" = "distinct",
   reference?: Document,
 ) {
+  const compare = (mode === "distinct" || mode === "residual") && reference !== undefined;
+  const key = (url: string) => (compare ? urlKey(url) : url);
   const otherUrls = new Set<string>();
   if (reference) {
-    if (new URL(page.URL).origin !== new URL(reference.URL).origin || page.URL === reference.URL)
+    if (
+      new URL(page.URL).origin !== new URL(reference.URL).origin ||
+      urlKey(page.URL) === urlKey(reference.URL)
+    )
       throw Error("比較には同じ origin の別ページを指定してください");
     for (const link of reference.querySelectorAll("a[href]")) {
       const url = resolveHttpUrl(link.getAttribute("href"), reference.baseURI);
-      if (url) otherUrls.add(url);
+      if (url) otherUrls.add(key(url));
     }
   }
-  const groups = groupsOf(page).map((rows) => ({ rows, ...assess(rows, crawlDate, otherUrls) }));
+  const layouts = new Set(
+    reference && mode === "distinct" ? groupsOf(reference).flatMap(layoutKeys) : [],
+  );
+  const groups = groupsOf(page).map((rows) => {
+    const evidence = compare ? distinctRows(rows, otherUrls) : undefined;
+    const shared = evidence
+      ? evidence.sharedCount / evidence.uniqueCount
+      : rows.filter((r) => otherUrls.has(r.url)).length / rows.length;
+    const sharedLayout = layouts.size > 0 && layoutKeys(rows).some((key) => layouts.has(key));
+    const base = assess(rows, crawlDate, shared);
+    if (sharedLayout && base.dated === 0) base.score -= 2;
+    return { rows, ...base, evidence, sharedLayout, bonus: 0 };
+  });
+  // 共通の反復ブロックが見えない比較ページ（空ページ等）で全候補を加点しない。
+  const commonBlock = groups.some(
+    (g) => g.evidence && g.evidence.sharedCount >= 3 && g.shared >= 0.6,
+  );
+  if (commonBlock) {
+    for (const group of groups) {
+      const e = group.evidence;
+      if (!e || group.sharedLayout || group.nav || group.menu || group.controls > 0.25) continue;
+      if (
+        e.repeated >= 3 &&
+        e.repeated >= e.uniqueCount / 2 &&
+        e.repeated >= (e.residual * 2) / 3
+      ) {
+        group.bonus = (2.2 * e.repeated) / e.residual;
+        group.score += group.bonus;
+      }
+    }
+  }
   groups.sort((a, b) => (mode === "repeat" ? b.count - a.count : b.score - a.score));
   const [top, second] = groups;
   const candidates = groups
@@ -111,10 +190,11 @@ export function probeList(
     .map(({ rows, ...stats }) => ({ ...stats, example: rows[0].url }));
   const skip = (reason: string) => ({ list: null, reason, candidates });
   if (!top) return skip("反復する3件以上のリンクなし");
-  if (mode === "context") {
+  if (mode !== "repeat") {
     if (top.score < 2.5) return skip("記事一覧の根拠が弱い");
     if (second && top.score - second.score < 0.8) return skip("複数の一覧が拮抗");
   }
+  // 差分が根拠でも抽出対象は元の行全体。比較ページに再掲された記事を落とさない。
   const item = scopedSelector(page, top.rows);
   if (!item) return skip("この一覧だけを選べるCSSなし");
   const list: CrawlList = {
@@ -134,5 +214,5 @@ if (import.meta.main) {
   const reference = otherFile
     ? documentOf({ html: await readFile(otherFile, "utf8"), url: otherUrl })
     : undefined;
-  console.log(JSON.stringify(probeList(page, date, "context", reference), null, 2));
+  console.log(JSON.stringify(probeList(page, date, "distinct", reference), null, 2));
 }

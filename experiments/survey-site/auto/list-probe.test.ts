@@ -72,3 +72,64 @@ it("長いメニューと短い記事で生じる誤選択を、別ページの�
   expect(probeList(page, date, "context", reference).list).toBeNull();
   expect(() => probeList(page, date, "context", page)).toThrow(/別ページ/);
 });
+
+const brief = ["募集開始", "休館", "入札", "人事", "新刊", "公告"];
+const undated = block("two", brief, 200);
+function other(html: string) {
+  return documentOf({ url: url + "comparison", html });
+}
+
+it("固有の行3件で一覧を特定し、別ページにも載った3件を抽出から落とさない", () => {
+  const page = pageOf(menu + undated);
+  const ref = other(
+    menu.replace('/100"', '/100?utm_source=social"') + block("three", brief.slice(0, 3), 200),
+  );
+  const before = probeList(page, date, "context", ref);
+  const after = probeList(page, date, "distinct", ref);
+  expect(before.list).toBeNull();
+  expect(after.candidates[0].evidence).toEqual({
+    sharedCount: 3,
+    residual: 3,
+    repeated: 3,
+    uniqueCount: 6,
+  });
+  expect(after.candidates[1].evidence?.sharedCount).toBe(8);
+  expect(after.list?.item).toBe("#two > li");
+  expect(page.querySelectorAll(after.list!.item!)).toHaveLength(6);
+});
+
+it("共通の枠がない、残り2件、同格の候補が2組のときは加点で強引に選ばない", () => {
+  const page = pageOf(menu + undated);
+  expect(probeList(page, date, "distinct", other("")).list).toBeNull();
+  expect(
+    probeList(page, date, "distinct", other(menu + block("three", brief.slice(0, 4), 200))).list,
+  ).toBeNull();
+  const tied = pageOf(menu + undated + block("other", brief, 300));
+  expect(probeList(tied, date, "distinct", other(menu)).reason).toContain("拮抗");
+});
+
+it("同じラベル、リンク先の表記違い、ページ番号、行構造のばらつきには加点しない", () => {
+  const repeated = block("two", Array(6).fill("詳細"), 200);
+  const tracked = undated.replace(/href="\/2(\d\d)"/g, 'href="/200?utm_source=$1"');
+  const pager = block("two", ["1", "2", "3", "4", "5", "次へ"], 200);
+  const uneven = undated.replace(
+    /<li>(<a href="\/20[123]".*?<\/a>)<\/li>/g,
+    "<li><strong>$1</strong></li>",
+  );
+  for (const html of [repeated, tracked, pager, uneven]) {
+    const result = probeList(pageOf(menu + html), date, "distinct", other(menu));
+    expect(result.candidates.every((c) => !c.bonus)).toBe(true);
+    expect(result.list).toBeNull();
+  }
+});
+
+it("関連欄は別ページでリンクが入れ替わっても同じDOM構造なら加点しない", () => {
+  const page = pageOf(menu + undated + block("related", titles, 300));
+  const ref = other(menu + block("related", titles, 400));
+  const result = probeList(page, date, "distinct", ref);
+  expect(result.list?.item).toBe("#two > li");
+  expect(result.candidates.find((c) => c.example.endsWith("/300"))?.sharedLayout).toBe(true);
+  expect(() =>
+    probeList(page, date, "distinct", documentOf({ url: url + "?utm_source=test", html: menu })),
+  ).toThrow(/別ページ/);
+});
