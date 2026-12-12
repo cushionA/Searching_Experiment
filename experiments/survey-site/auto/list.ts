@@ -62,7 +62,7 @@ export function inferList(page: Document, savedUrls: Set<string>, date: string):
     }
   }
   // メニューが div 等の場合も、同数以上の保存記事を含むなら、単一の反復ブロックに絞る。
-  const scoped = probeList(page, date).list;
+  const { list: scoped, nextPage } = probeList(page, date);
   function savedMatches(list: CrawlList) {
     const hits = new Set<string>();
     for (const row of page.querySelectorAll(list.item!)) {
@@ -74,5 +74,5 @@ export function inferList(page: Document, savedUrls: Set<string>, date: string):
   }
   if (scoped && savedMatches(scoped) >= Math.max(1, best ? savedMatches(best) : 0)) return scoped;
   if (!best) throw Error("保存済み記事へのリンクを一覧から特定できません");
-  return best;
+  return nextPage ? { ...best, nextPage } : best;
 }

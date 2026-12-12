@@ -40,14 +40,14 @@ async function listing(context: Pages, site: CrawlSite) {
   const page = documentOf({ url: saved.url, html: saved.text });
   const args = { page, pageUrl: saved.url, crawlDate, site: siteForSeed(site, seed) };
   try {
-    const { items } = extractListItems(args);
+    const { items, nextPageUrl } = extractListItems(args);
     // 原本には触れず、DOM にだけ別のリストを追加し CSS の範囲を検査する。
     page.body.insertAdjacentHTML(
       "afterbegin",
       '<nav><ul><li><a href="/__menu_probe__">メニュー検査用</a></li></ul></nav>',
     );
     const withMenu = extractListItems(args).items;
-    return { url, items, menuStable: isDeepStrictEqual(items, withMenu) };
+    return { url, items, nextPageUrl, menuStable: isDeepStrictEqual(items, withMenu) };
   } finally {
     page.defaultView?.close();
   }
@@ -118,10 +118,13 @@ async function grade(work: string, baseline: CrawlSite, trials: Trial[]) {
       seedPattern: baseline.seeds[0].url === site.seeds[0].url,
       sameCss: isDeepStrictEqual([baseline.list, baseline.detail], [site.list, site.detail]),
       sameList,
+      nextPageUrl: actual.nextPageUrl,
+      sameNextPage: actual.nextPageUrl === expected.nextPageUrl,
       menuStable: actual.menuStable,
       articles,
       reproduced:
         sameList &&
+        actual.nextPageUrl === expected.nextPageUrl &&
         articles.length > 0 &&
         articles.every((a) => a.linked && a.title && a.body && a.date),
     });

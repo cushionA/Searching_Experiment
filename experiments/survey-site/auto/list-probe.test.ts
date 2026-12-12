@@ -133,3 +133,71 @@ it("関連欄は別ページでリンクが入れ替わっても同じDOM構造�
     probeList(page, date, "distinct", documentOf({ url: url + "?utm_source=test", html: menu })),
   ).toThrow(/別ページ/);
 });
+
+it("次のページと記事を別に選び、2ページ目でも同じCSSで次へ進む", () => {
+  const from = (n: number) =>
+    pageOf(
+      news +
+        `<nav class="pager"><span aria-current="page">${n}</span><a href="?page=${n + 1}">${n + 1}</a>
+     <a rel="next" href="?page=${n + 1}">次へ</a></nav>`,
+    );
+  const css = probeList(from(1), date).list?.nextPage;
+  expect(css).toBeTruthy();
+  expect(from(2).querySelector(css!)?.getAttribute("href")).toBe("?page=3");
+  expect(inferList(from(1), saved, date).nextPage).toBe(css);
+});
+
+it("最終ページにもrel=nextがある場合はアイコン付きの次ページだけに絞る", () => {
+  const page = pageOf(
+    '<div class="pager"><a rel="next" href="?page=9">最後</a><a rel="next" href="?page=2"><i></i></a></div>',
+  );
+  const result = probeList(page, date);
+  expect(result.list).toBeNull();
+  expect(page.querySelectorAll(result.nextPage!)).toHaveLength(1);
+  expect(page.querySelector(result.nextPage!)?.getAttribute("href")).toBe("?page=2");
+});
+
+it("現在ページの隣の番号、親のnext、リンク自身のnextを推定する", () => {
+  for (const row of [
+    '<li><span class="current">1</span></li><li><a href="?page=2">2</a></li>',
+    '<li class="next"><a href="?page=2">次</a></li>',
+    '<li><a class="next" href="?page=2">&gt;</a></li>',
+  ]) {
+    const page = pageOf('<ul class="pagination">' + row + "</ul>");
+    const css = probeList(page, date).nextPage;
+    expect(page.querySelector(css!)?.getAttribute("href")).toBe("?page=2");
+  }
+});
+
+it("次の記事、別ホスト、無効なボタン、矛盾するページ送りは採用しない", () => {
+  for (const html of [
+    '<a rel="next" href="/story/2.html">次の記事</a>',
+    '<a rel="next" href="https://outside.example/?page=2">次へ</a>',
+    '<a aria-disabled="true" rel="next" href="?page=2">次へ</a>',
+    '<a rel="next" href="?page=2">次へ</a><a class="next" href="?page=3">次へ</a>',
+    '<a class="next" href="#here">次へ</a>',
+  ])
+    expect(probeList(pageOf(html), date).nextPage).toBeUndefined();
+});
+
+it("リスト項目や画像・添付が同居するカードで見出しのURLを採用する", () => {
+  for (const tag of ["article", 'div role="listitem"']) {
+    const html = titles
+      .map(
+        (
+          title,
+          i,
+        ) => `<${tag}><time>2026-11-${20 - i}</time><a href="/${i}"><img></a><h3><a href="/${i}">${title}</a></h3>
+      <a href="/${i}">続きを読む</a><a href="/${i}.pdf">添付</a></${tag.split(" ")[0]}>`,
+      )
+      .join("");
+    const page = pageOf('<div class="cards">' + html + "</div>");
+    const { list } = probeList(page, date);
+    expect(list?.item).toBeTruthy();
+    expect(
+      [...page.querySelectorAll(list!.item!)].map(
+        (el) => el.querySelector(list!.articleLink!)?.textContent,
+      ),
+    ).toEqual(titles);
+  }
+});

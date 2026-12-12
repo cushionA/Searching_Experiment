@@ -6,6 +6,7 @@ import { parseSiteDate } from "../shared/parse-site-date.ts";
 import { toJstDateString } from "../shared/date.ts";
 import { resolveHttpUrl } from "../src/items.ts";
 import { documentOf, selectors, textOf } from "./dom.ts";
+import { inferNextPage } from "./pagination.ts";
 
 export const navigation =
   "header,nav,footer,aside,[role=navigation],[role=menu],[role=menubar],[role=tablist],[hidden]";
@@ -15,14 +16,25 @@ const control =
   /^(?:\d+|次へ?|前へ?|次のページ|前のページ|next|prev(?:ious)?|first|last|[<>«»→←…]+|\d{4}年(?:度|\d{1,2}月)?)$/i;
 
 type Row = { item: Element; link: Element; url: string; label: string };
+const headingLink = ":is(h1,h2,h3,h4,h5,h6) a[href]";
+
 function groupsOf(page: Document) {
   const groups = new Map<Element, Map<string, Row[]>>();
   for (const link of page.querySelectorAll("a[href]")) {
     const label = textOf(link);
     const url = resolveHttpUrl(link.getAttribute("href"), page.baseURI);
     if (!label || !url || url.split("#")[0] === page.URL.split("#")[0]) continue;
-    const container = link.closest("li,dd,tr,article") ?? link.parentElement;
-    const item = container && container.querySelectorAll("a[href]").length === 1 ? container : link;
+    const container = link.closest("li,dd,tr,article,[role=listitem]") ?? link.parentElement;
+    let item = link;
+    if (container?.querySelectorAll("a[href]").length === 1) item = container;
+    else if (container?.matches("article,li,[role=listitem]")) {
+      // カードに画像や詳細ボタン、添付ファイルがあっても一意の見出しリンクを使う。
+      const headings = container.querySelectorAll(headingLink);
+      if (headings.length === 1 && textOf(headings[0])) {
+        if (link !== headings[0]) continue;
+        item = container;
+      }
+    }
     const parent = item.parentElement;
     if (!parent) continue;
     const group = groups.get(parent) ?? new Map<string, Row[]>();
@@ -190,7 +202,8 @@ export function probeList(
   const candidates = groups
     .slice(0, 4)
     .map(({ rows, ...stats }) => ({ ...stats, example: rows[0].url }));
-  const skip = (reason: string) => ({ list: null, reason, candidates });
+  const nextPage = inferNextPage(page);
+  const skip = (reason: string) => ({ list: null, reason, candidates, nextPage });
   if (!top) return skip("反復する3件以上のリンクなし");
   if (mode !== "repeat") {
     if (top.score < 2.5) return skip("記事一覧の根拠が弱い");
@@ -199,12 +212,21 @@ export function probeList(
   // 差分が根拠でも抽出対象は元の行全体。比較ページに再掲された記事を落とさない。
   const item = scopedSelector(page, top.rows);
   if (!item) return skip("この一覧だけを選べるCSSなし");
+  const articleLink = [":scope", headingLink, "a[href]"].find((css) =>
+    top.rows.every(({ item, link }) =>
+      css === ":scope"
+        ? item === link
+        : item.querySelector(css) === link && item.querySelectorAll(css).length === 1,
+    ),
+  );
+  if (!articleLink) return skip("全行で記事リンクを一意に選べるCSSなし");
   const list: CrawlList = {
     item,
-    articleLink: top.rows[0].item === top.rows[0].link ? ":scope" : "a[href]",
+    articleLink,
     date: top.date,
+    ...(nextPage && { nextPage }),
   };
-  return { list, reason: null, candidates };
+  return { list, reason: null, candidates, nextPage };
 }
 
 if (import.meta.main) {
