@@ -20,5 +20,5 @@ export async function dataset(work: string) {
     if (s.status !== 200 || !s.text) throw Error("入力HTMLなし " + url);
     return documentOf({ url: s.url, html: s.text });
   }
-  return { cases, doc, crawlDate: pages.crawlDate };
+  return { cases, doc, crawlDate: pages.crawlDate, savedKind: pages.savedKind };
 }

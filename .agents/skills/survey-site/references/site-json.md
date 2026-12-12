@@ -53,7 +53,7 @@
 | `maxChildLists` | `childLists` のとき、辿る子のページの上限。1〜100、既定 30 |
 | `followRowLinks` | `rowAsArticle` と組で、`true` のとき、`articleLink` に合うリンクのある行は、普通の記事として記事ページ（PDF を含む）を取る。リンクのない行だけを行の文字列の記事にする。リンクのある行とない行が混ざる一覧で書く。多くの行が同じページを指す一覧（2件目以降が同じ URL として落ちる）では書かない |
 | `articleUrlPattern` | 記事の URL に合う正規表現。行の中に記事でないリンク（カテゴリ、タグ、外部の保存先や SNS）が混ざるときだけ書く。書いたら、除いたリンクの実例と理由を `_status.json` の `notes` に残す（SKILL.md の「除外の理由を残す」） |
-| `articleUrlSource` | 記事の URL を読む元。既定は `href`。`onclick` は onclick の JavaScript の中のパス（e-Gov パブリック・コメント）。`srcParam` は `href` の中の `src=` の値（アプリが記事の本体を iframe に読み込むサイト。日銀金融研究所の `/page=6&src=/jp/…`） |
+| `articleUrlSource` | 記事の URL を読む元。既定は `href`。`onclick` は onclick の JavaScript の中のパス（e-Gov パブリック・コメント）。実験版の `data-href` は同名の属性から読む。外部クローラとの互換性は要確認。`srcParam` は `href` の中の `src=` の値（アプリが記事の本体を iframe に読み込むサイト。日銀金融研究所の `/page=6&src=/jp/…`） |
 | `nextPage` | 次のページへのリンク（`href` を持つ `a`）。ページ送りがなければ書かない |
 
 記事として採るのは、`item`・`articleLink` に合うリンクで、ホストは問わない（一覧と別のホストにある記事も取る）。メニューやフッターのリンクまで合ってしまうセレクタは、`item` を記事の一覧の入れ物の中に絞って直す。別のホストの記事は、ページの構造が一覧のサイトと違うことが多いので、`detail` が見本の記事で通るかを検査で確かめる。

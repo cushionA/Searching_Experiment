@@ -21,9 +21,10 @@ export type SeedFormat = (typeof SEED_FORMATS)[number];
 /**
  * 一覧の記事 URL を読む元。既定は `href`。
  * `onclick` は、優先順位が href → onclick（`<a href>` でなく onclick で遷移するサイト用）。
+ * data-href はこの実験版で追加した属性。外部のクローラ側にも対応が必要。
  * `srcParam` は、href の中に `src=` があり、iframe に読み込むページを src で渡すサイト用。
  */
-const ARTICLE_URL_SOURCES = ["href", "onclick", "srcParam"] as const;
+const ARTICLE_URL_SOURCES = ["href", "onclick", "srcParam", "data-href"] as const;
 export type ArticleUrlSource = (typeof ARTICLE_URL_SOURCES)[number];
 
 /** 数値の項目の範囲（両端を含む）。 */

@@ -10,7 +10,7 @@ npm run survey:suggest -- fixtures/distinct/work https://city.example/news/ \
   https://city.example/news/101 https://city.example/news/102
 ```
 
-保存済みの一覧から違うURL列を返すCSSを最大3候補出す。見本の2記事は任意。指定すると `sampleMatches` で候補ごとに何件含むか確認でき、本文の再探索や補助欄の除外も試せる。自動採用せず、既存の定義や検査結果を変更しない。詳しくは [候補の比較実験](ml/README.md) を参照。
+保存済みの一覧から違うURL列を返すCSSを最大3候補出す。保存済みのHTML記事を2件指定すると、リンク先の見出し・日付などで上位5案を再採点し、本文の再探索や補助欄の除外も試せる。PDFの確認済み件数と拡張子からの推定件数は分けて表示する。自動採用せず、既存の定義や検査結果を変更しない。詳しくは [候補の比較実験](ml/README.md) を参照。
 
 ## 実行する
 

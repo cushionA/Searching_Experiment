@@ -10,7 +10,20 @@ function distance(a: Element, b: Element) {
   return steps;
 }
 
-function alternative(pages: Document[], title: string) {
+// 比較実験用。リンクを除いた文字密度と日本語の文章らしさを補助点にする。
+function prose(node: Element, links: number) {
+  const text = textOf(node);
+  const kana = text.match(/[ぁ-ゖ]/gu)?.length ?? 0;
+  const marks = text.match(/[。、]/gu)?.length ?? 0;
+  const density = Math.max(0, text.length - links) / (1 + node.querySelectorAll("*").length);
+  return (
+    0.1 * Math.min(1, (kana * 5) / text.length) +
+    0.1 * Math.min(1, (marks * 30) / text.length) +
+    0.1 * Math.min(1, density / 40)
+  );
+}
+
+function alternative(pages: Document[], title: string, japanese: boolean) {
   const heads = pages.map((p) => unique(p, title));
   if (heads.some((h) => !h)) return;
   const pool = new Set<string>();
@@ -30,6 +43,7 @@ function alternative(pages: Document[], title: string) {
       const links = [...node.querySelectorAll("a")].reduce((n, s) => n + textOf(s).length, 0);
       const hops = distance(node, head) + distance(head, node);
       return (
+        (japanese ? prose(node, links) : 0) +
         Math.log1p(length) * 0.14 -
         1.4 * common -
         (0.55 * links) / length -
@@ -61,7 +75,12 @@ function blocks(page: Document, selector: string) {
 }
 
 // 解析中にDOMを変更する。検証用の記事を混ぜずに学習用2件を渡す。
-export function contrast(pages: [Document, Document], detail: Detail, review: string[] = []) {
+export function contrast(
+  pages: [Document, Document],
+  detail: Detail,
+  review: string[] = [],
+  japanese = false,
+) {
   const original = detail.body?.[0];
   if (!original || detail.body?.length !== 1) throw Error("単一の本文セレクタが必要");
   for (const page of pages) {
@@ -77,7 +96,7 @@ export function contrast(pages: [Document, Document], detail: Detail, review: st
       for (const el of page.querySelectorAll(noise + ",header,footer," + detail.title))
         el.replaceChildren();
     }
-    chosen = alternative(pages, detail.title);
+    chosen = alternative(pages, detail.title, japanese);
   }
   const selector = chosen ?? original;
   const [a, b] = pages.map((p) => blocks(p, selector));

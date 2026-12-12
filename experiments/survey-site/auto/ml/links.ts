@@ -45,7 +45,7 @@ function selectorFor({ root, path, links }: Group) {
   }
 }
 
-function features({ root, links, path }: Group) {
+export function features({ root, links, path }: Group) {
   const page = root.ownerDocument;
   const labels = links.map((l) => l.label);
   const fraction = (f: (l: Link) => boolean) => links.filter(f).length / links.length;
@@ -97,16 +97,21 @@ export function linkCandidates(page: Document) {
     if (!css) continue;
     seen.add(signature);
     const x = features(group);
-    const rule =
-      3 * x.dated +
-      2 * x.long +
-      x.main +
-      x.listName -
-      5 * x.menu -
-      3 * x.menuName -
-      3 * x.control +
-      0.5 * x.numeric;
+    const rule = ruleScore(x);
     candidates.push({ css, urls, x, rule });
   }
   return candidates;
+}
+
+export function ruleScore(x: ReturnType<typeof features>) {
+  return (
+    3 * x.dated +
+    2 * x.long +
+    x.main +
+    x.listName -
+    5 * x.menu -
+    3 * x.menuName -
+    3 * x.control +
+    0.5 * x.numeric
+  );
 }

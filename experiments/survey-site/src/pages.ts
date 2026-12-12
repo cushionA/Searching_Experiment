@@ -80,9 +80,26 @@ export async function openPages(dir: string, live: boolean) {
       text: saved.file ? await readFile(join(dir, saved.file), "utf8") : "",
     };
   }
-  return { crawlDate: snapshot.crawlDate, get };
+  // 保存済みレスポンスを優先。未取得の拡張子は候補を選ぶための手掛かりに限る。
+  async function savedKind(input: string) {
+    const url = new URL(input);
+    url.hash = "";
+    const saved = snapshot.pages[url.href];
+    if (!saved) return /\.pdf$/i.test(url.pathname) ? "pdfHint" : "unknown";
+    if (saved.status !== 200) return "unknown";
+    if (saved.pdf) return "pdf";
+    if (saved.file?.endsWith(".html")) return "html";
+    // XML 宣言のある XHTML は保存名が .xml になる。RSS/Atom と区別する。
+    if (saved.file?.endsWith(".xml")) {
+      const { text } = await get(url.href);
+      if (/^\s*(?:<\?xml[^>]*>\s*)?(?:<!doctype\s+html[^>]*>\s*)?<html(?:\s|>)/i.test(text))
+        return "html";
+    }
+    return "unknown";
+  }
+  return { crawlDate: snapshot.crawlDate, get, savedKind };
 }
-export type Pages = Awaited<ReturnType<typeof openPages>>;
+export type Pages = Pick<Awaited<ReturnType<typeof openPages>>, "get" | "crawlDate">;
 
 export async function fetchPage(context: Pages, url: string, target: "feed" | "list" | "detail") {
   const saved = await context.get(url);

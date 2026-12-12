@@ -7,7 +7,7 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 
 リポジトリのルートから `cd experiments/survey-site`。Node.js 24.15 以上の 24 系または 26 以上を使い、依存がなければ `npm ci` を実行する。以降のパスはこのディレクトリからの相対パス。項目の選び方は [references/site-json.md](references/site-json.md)、スキーマは `shared/crawl-site.ts` を参照する。
 
-候補のセレクタは `npm run survey:check` で確かめる。添付版の判定とスキーマを使い、取得・抽出はこのリポジトリ専用の実装を使う。本番との一致は保証しない。既定の検査では通信しない。
+候補のセレクタは `npm run survey:check` で確かめる。添付版を基にした判定とスキーマを使い、取得・抽出はこのリポジトリ専用の実装を使う。本番との一致は保証しない。既定の検査では通信しない。
 
 ## LLM なしの定義生成
 
@@ -15,7 +15,7 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 
 - 手元の保存済み一覧と記事から作る場合は `npm run survey:generate -- G1-001 --seed '一覧URL' --work 'workディレクトリ'`。過去のテンプレートがある場合は `--template 'template.jsonのパス'` を足す。入力不足や未対応の構造ではエラーと不足内容を報告する
 - 共通メニューと固有の反復行を比較して一覧を推定する場合は、同じ origin で保存済みの別ページを `--reference '比較URL'` で指定する。入力は同じ `work/pages.json`。比較に使ったページ、`generation.json` の `listProbe` と保留理由を報告する。記事 URL の一覧を正解として候補を選ばない。見本は `fixtures/distinct/work`、再現手順は `auto/README.md` の「固有の反復行で選ぶ」
-- 一覧推定の保留や定型文の誤抽出を調べる場合は `npm run survey:suggest -- WORK SEED [記事URL1 記事URL2]`。保存済みページのみ使用する。候補の URL 数、見本の一致数、本文と除外の変更案を報告し、上位候補を自動で採用しない。通常の提案には ML も Python も不要
+- 一覧推定の保留や定型文の誤抽出を調べる場合は `npm run survey:suggest -- WORK SEED [記事URL ...]`。保存済みページのみ使用する。HTML見本が2件あれば上位5案を再採点する。候補の URL 数、確認済みPDFと推定PDFの内訳、見本の一致数、本文と除外の変更案を報告し、上位候補を自動で採用しない。通常の提案には ML も Python も不要
 - ページ送りは `survey:list` の `nextPage` と生成定義の `list.nextPage` を確認する。元定義との比較では、両方とも未検出のケースを検出成功件数に加えない。先頭ページでの遷移先の一致と、次ページ以降の巡回確認を分けて報告する
 - 定義を伏せる実験で一覧 URL も未指定なら `npm run survey:rebuild -- 'workディレクトリ'`。元定義と比較するときは `npm run survey:replay -- 'site.json と work があるディレクトリ'`。原本を保持し、定義を含まない入力を別に作る。生成後の `comparison.json` で抽出結果の一致、記事を伏せた試行、追加メニューの影響を区別して報告する。詳細は `auto/README.md` の「定義を伏せて復元する」
 - 動作を試す場合は `npm run survey:experiment` で改修前・誤一致・修復後の結果を比較する

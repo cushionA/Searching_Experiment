@@ -18,6 +18,8 @@ import {
   type Hint,
 } from "./dom.ts";
 
+export class DetailInferenceError extends Error {}
+
 export const LOW_AGREEMENT = "本文候補の一致度が低い";
 type Detail = CrawlSite["detail"];
 export type Template = {
@@ -202,7 +204,7 @@ export function learnDetail(samples: Sample[], previous?: Template, hints?: Hint
     samples.some((s) => new URL(s.url).origin !== origin) ||
     (previous && previous.origin !== origin)
   )
-    throw Error("異なる origin の記事・テンプレートは混ぜられません");
+    throw new DetailInferenceError("異なる origin の記事・テンプレートは混ぜられません");
   const inputs = (hints?: Hint[]) =>
     samples.map((sample, i) => ({ sample, page: documentOf(sample), hint: hints?.[i] }));
   function attempt(prior?: Template) {
@@ -270,6 +272,6 @@ export function learnDetail(samples: Sample[], previous?: Template, hints?: Hint
     }
   }
   const result = (previous && attempt(previous)) || attempt();
-  if (!result) throw Error("全記事で一意な見出しと本文を推定できません");
+  if (!result) throw new DetailInferenceError("全記事で一意な見出しと本文を推定できません");
   return result;
 }

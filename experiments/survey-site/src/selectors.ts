@@ -38,15 +38,27 @@ function section(start: Element) {
   return wrapper;
 }
 
-function readUrl(link: Element | null, source: CrawlList["articleUrlSource"], base: string) {
+// フォーム名や引数の一部を遷移先と誤認しない。JS は実行しない。
+function literalDestination(script: string) {
+  const assignment = /(?:\baction|\blocation(?:\.href)?)\s*=\s*(["'])([^"'\\]+)\1\s*(?=;|$)/;
+  const call = /(?:\bopen|\blocation\.(?:assign|replace))\s*\(\s*(["'])([^"'\\]+)\1\s*(?=[,)])/;
+  const path = assignment.exec(script)?.[2] ?? call.exec(script)?.[2];
+  if (path) return path;
+  // 独自の関数は先頭引数が明らかなパスのときだけ許す。
+  return /^\s*(?:return\s+)?[\w$.]+\s*\(\s*(["'])((?:https?:\/\/|\.{0,2}\/|\?)[^"'\\]+)\1\s*(?=[,)])/.exec(
+    script,
+  )?.[2];
+}
+
+export function readUrl(link: Element | null, source: CrawlList["articleUrlSource"], base: string) {
   if (!link) return null;
+  if (source === "data-href") return resolveHttpUrl(link.getAttribute("data-href"), base);
   const href = link.getAttribute("href");
   const url = resolveHttpUrl(href, base);
   if (source === "srcParam" && url)
     return resolveHttpUrl(new URL(url).searchParams.get("src"), url);
   if (source === "onclick" && (!url || href === "#")) {
-    // JS は実行せず、引用符で囲まれたパスだけを読む。
-    const path = link.getAttribute("onclick")?.match(/["']([^"']+)["']/)?.[1];
+    const path = literalDestination(link.getAttribute("onclick") ?? "");
     return resolveHttpUrl(path ?? null, base);
   }
   return url;
@@ -80,11 +92,11 @@ export function extractListItems(input: Input) {
   const { page, pageUrl, site, crawlDate } = input;
   const list = site.list ?? {};
   const base = page.baseURI || pageUrl;
-  const { items, dropped, add } = collectItems(list);
   const nextPageUrl = list.nextPage
     ? readUrl(page.querySelector(list.nextPage), "href", base)
     : null;
   if (list.childLists) {
+    const { items, dropped } = collectItems(list);
     const links = [...page.querySelectorAll(list.childLists)].map((el) =>
       readUrl(el, "href", base),
     );
@@ -95,18 +107,37 @@ export function extractListItems(input: Input) {
     return { items, dropped, rows: 0, childListUrls, nextPageUrl };
   }
   if (list.pageAsArticle) {
+    const { items, dropped, add } = collectItems(list);
     // 詳細は同じ保存ページを再利用し、通常の記事と同じ基準で判定する。
     const article = extractArticle(input);
     add(pageUrl, article.title, article.siteDate);
     return { items, dropped, rows: 1, nextPageUrl };
   }
+  return { ...extractRows(page, list, crawlDate, pageUrl), nextPageUrl };
+}
+
+// 一覧候補をサイト定義なしでも同じ抽出処理で検証できるようにする。
+export function extractRows(
+  page: Document,
+  list: CrawlList,
+  crawlDate: string,
+  pageUrl = page.URL,
+) {
+  const base = page.baseURI || pageUrl;
+  const { items, dropped, add } = collectItems(list);
   const rows = page.querySelectorAll(list.item ?? list.articleLink!);
+  const dates = list.dateBefore ? [...page.querySelectorAll(list.dateBefore)] : [];
+  let dateIndex = -1;
   let count = 0;
   for (const original of rows) {
     const row =
       list.rowAsArticle && /^H[1-6]$/.test(original.tagName) ? section(original) : original;
-    const date =
-      select(row, list.date) ?? (list.dateBefore ? before(original, list.dateBefore) : null);
+    while (
+      dates[dateIndex + 1] &&
+      original.compareDocumentPosition(dates[dateIndex + 1]) & original.DOCUMENT_POSITION_PRECEDING
+    )
+      dateIndex++;
+    const date = select(row, list.date) ?? dates[dateIndex];
     const siteDate = parseSiteDate(dateText(date), crawlDate, { last: list.dateLast });
     const first = list.item ? select(row, list.articleLink) : row;
     if (list.rowAsArticle && !(list.followRowLinks && first)) {
@@ -128,7 +159,7 @@ export function extractListItems(input: Input) {
       );
     }
   }
-  return { items, dropped, rows: count, nextPageUrl };
+  return { items, dropped, rows: count };
 }
 
 export function extractArticle({ page, pageUrl, site, crawlDate }: Input) {

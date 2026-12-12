@@ -13,6 +13,12 @@ for (const { seed, samples, original, detail, review } of cases) {
   if (new Set(samples.map(urlKey)).size !== 3) throw Error("3件の異なる記事が必要です");
   const [a, b, test] = samples;
   const pages: [Document, Document] = [await doc(a), await doc(b)];
+  const japanese = contrast(
+    [pages[0].cloneNode(true) as Document, pages[1].cloneNode(true) as Document],
+    detail,
+    review,
+    true,
+  );
   const result = contrast(pages, detail, review);
   pages.forEach((p) => p.defaultView?.close());
   const { chosen, remove, flagged } = result;
@@ -25,6 +31,7 @@ for (const { seed, samples, original, detail, review } of cases) {
     replaceAndRemove: { ...candidate, exclude: [...(candidate.exclude ?? []), ...remove] },
     guarded,
     guardedAndRemove: result.suggested,
+    japanese: japanese.suggested,
   };
   const page = await doc(test);
   try {
