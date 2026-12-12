@@ -1,0 +1,98 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { JSDOM } from "jsdom";
+import { toJstDateString } from "../shared/date.ts";
+import { INFRA_CONFIG } from "./config.ts";
+
+export function expandSeedUrl(url: string, date: string) {
+  const [year, month, day] = date.split("-");
+  return url
+    .replaceAll("{yyyy}", year)
+    .replaceAll("{mm}", month)
+    .replaceAll("{dd}", day)
+    .replace(/\{yyyy([+-]1)\}/g, (_, offset) => String(Number(year) + Number(offset)));
+}
+
+type SavedPage = { status: number; file?: string; finalUrl?: string; pdf?: boolean };
+type Snapshot = { crawlDate: string; pages: Record<string, SavedPage> };
+
+async function download(url: string, dir: string): Promise<SavedPage> {
+  const response = await fetch(url, {
+    headers: { "User-Agent": INFRA_CONFIG.CLIENT_USER_AGENT },
+    signal: AbortSignal.timeout(60_000),
+  });
+  const { status, url: finalUrl } = response;
+  const contentType = response.headers.get("content-type") ?? "";
+  const pdf = /^application\/pdf/i.test(contentType);
+  if (!response.ok || pdf) {
+    await response.body?.cancel();
+    if (!response.ok && ![401, 403, 404, 410].includes(status)) throw Error(`HTTP ${status}`);
+    return { status, finalUrl, pdf };
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.subarray(0, 5).toString() === "%PDF-") return { status, finalUrl, pdf: true };
+
+  const head = bytes.subarray(0, 4096).toString("latin1");
+  const charset =
+    contentType.match(/charset=["']?([^;\s"']+)/i)?.[1] ??
+    head.match(/(?:charset|<\?xml[^>]*encoding)\s*=\s*["']?([^\s"'/>;]+)/i)?.[1] ??
+    "utf-8";
+  const text = new TextDecoder(charset).decode(bytes);
+  const extension =
+    /xml/i.test(contentType) || /^\s*<(?:\?xml|rss|feed|rdf:RDF)/i.test(text) ? "xml" : "html";
+  const file = createHash("sha256").update(url).digest("hex") + "." + extension;
+  await writeFile(join(dir, file), text);
+  return { status, finalUrl, file };
+}
+
+// 保存した日付も再利用する。日付の展開・年の補完・未来日の判定を再現できる。
+export async function openPages(dir: string, live: boolean) {
+  const path = join(dir, "pages.json");
+  let snapshot: Snapshot;
+  try {
+    snapshot = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    snapshot = { crawlDate: toJstDateString(new Date()), pages: {} };
+  }
+  let lastRequest = 0;
+  async function get(input: string) {
+    const parsed = new URL(input);
+    if (!["http:", "https:"].includes(parsed.protocol)) throw Error("HTTP(S) の URL が必要です");
+    parsed.hash = "";
+    const url = parsed.href;
+    let saved = snapshot.pages[url];
+    if (!saved) {
+      if (!live) throw Error(`未保存の URL（オフライン）: ${url}`);
+      await mkdir(dir, { recursive: true });
+      await delay(Math.max(0, lastRequest + 1000 - Date.now()));
+      lastRequest = Date.now();
+      saved = await download(url, dir);
+      snapshot.pages[url] = saved;
+      await writeFile(path, JSON.stringify(snapshot, null, 2) + "\n");
+    }
+    if (saved.file && !/^[\w.-]+\.(?:html|xml)$/.test(saved.file)) throw Error("不正な保存名");
+    return {
+      ...saved,
+      url: saved.finalUrl ?? url,
+      text: saved.file ? await readFile(join(dir, saved.file), "utf8") : "",
+    };
+  }
+  return { crawlDate: snapshot.crawlDate, get };
+}
+export type Pages = Awaited<ReturnType<typeof openPages>>;
+
+export async function fetchPage(context: Pages, url: string, target: "feed" | "list" | "detail") {
+  const saved = await context.get(url);
+  if ([401, 403, 404, 410].includes(saved.status)) {
+    return { kind: "skipped", status: saved.status } as const;
+  }
+  if (!(saved.status >= 200 && saved.status < 300)) throw Error(`HTTP ${saved.status}`);
+  if (saved.pdf) return { kind: "pdf" } as const;
+  if (target === "feed") return { kind: "text", text: saved.text, url: saved.url } as const;
+  // JavaScript の実行・サブリソース取得は無効。節や除外の処理が別の見本に影響しないよう毎回解析する。
+  const page = new JSDOM(saved.text, { url: saved.url }).window.document;
+  return { kind: "html", page } as const;
+}

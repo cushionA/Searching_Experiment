@@ -36,6 +36,10 @@ docker run --rm --network none --mount type=volume,src=discovery-lab-data,dst=/d
 
 最終イメージには新基盤と設定例だけを入れる。テストはビルド用stageに置く。既存コーパス、`.venv`、資格情報、実験結果はビルドコンテキストの許可リストから除外する。
 
+## サイト取得定義の検証
+
+Codex で `$survey-site でオフライン練習` と依頼すると、保存した一覧・記事・RSS を使って取得定義を作成し、検査する。[指示の変え方と比較手順](experiments/survey-site/README.md)
+
 ## 必要時に使う取得ツール
 
 ブラウザとfetchのプロキシは `python3 -B scripts/with_proxy.py --proxy http://HOST:PORT -- COMMAND ...` で共通指定できる。未指定なら既存設定を継承する。[設定例・対応ツール・GCPの設定手順](docs/proxy.md)。管理Cloudの既存プロキシを別の宛先へ変更する操作は拒否する。

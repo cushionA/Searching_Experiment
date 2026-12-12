@@ -1,0 +1,13 @@
+{
+  "code": "G1-001",
+  "name": "実験市のお知らせ",
+  "publisherOrder": 1,
+  "url": "https://city.example/",
+  "groupNo": 1,
+  "enabled": true,
+  "seeds": [{ "url": "https://city.example/news/{yyyy}/", "format": "html" }],
+  "browser": "axios",
+  "proxy": "internal",
+  "list": { "item": "#news li", "articleLink": "a", "date": "time" },
+  "detail": { "title": "h1", "body": ["article"], "exclude": ["h1", ".share"] }
+}
