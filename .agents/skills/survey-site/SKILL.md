@@ -15,6 +15,7 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 
 - 手元の保存済み一覧と記事から作る場合は `npm run survey:generate -- G1-001 --seed '一覧URL' --work 'workディレクトリ'`。過去のテンプレートがある場合は `--template 'template.jsonのパス'` を足す。入力不足や未対応の構造ではエラーと不足内容を報告する
 - 共通メニューと固有の反復行を比較して一覧を推定する場合は、同じ origin で保存済みの別ページを `--reference '比較URL'` で指定する。入力は同じ `work/pages.json`。比較に使ったページ、`generation.json` の `listProbe` と保留理由を報告する。記事 URL の一覧を正解として候補を選ばない。見本は `fixtures/distinct/work`、再現手順は `auto/README.md` の「固有の反復行で選ぶ」
+- 定義を伏せる実験で一覧 URL も未指定なら `npm run survey:rebuild -- 'workディレクトリ'`。元定義と比較するときは `npm run survey:replay -- 'site.json と work があるディレクトリ'`。原本を保持し、定義を含まない入力を別に作る。生成後の `comparison.json` で抽出結果の一致、記事を伏せた試行、追加メニューの影響を区別して報告する。詳細は `auto/README.md` の「定義を伏せて復元する」
 - 動作を試す場合は `npm run survey:experiment` で改修前・誤一致・修復後の結果を比較する
 - 自動生成と検査は通信しない。出力は `survey_results/` 内の新規ディレクトリ。`generation.json` の review、`checks.json` の指摘、入出力のパスを伝える。判定が ok でも正解本文との一致は保証されない
 

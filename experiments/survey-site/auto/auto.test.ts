@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import { learnDetail } from "./detail.ts";
 import { grams, overlap, type Sample } from "./dom.ts";
 import { experiment } from "./experiment.ts";
 import { generate } from "./generator.ts";
+import { rebuild } from "./rebuild.ts";
+import { replay } from "./replay.ts";
 
 let output: string;
 beforeEach(async () => {
@@ -144,3 +146,48 @@ it("指定した比較ページと一覧だけで候補を絞り、記事検査�
   expect(report.reference).toBe(reference);
   expect(report.listProbe.candidates[0].evidence.repeated).toBe(4);
 });
+
+it("一覧URL・定義・比較ページを渡さずに復元し、メニュー追加後も範囲が変わらない", async () => {
+  const { run, results } = await replay(resolve(work, ".."), output);
+  expect(results).toHaveLength(1);
+  expect(results[0]).toMatchObject({
+    kind: "full",
+    reproduced: true,
+    sameCss: false,
+    seedPattern: false,
+    menuStable: true,
+    articles: [{ linked: true, title: true, body: true, date: true }],
+  });
+  const input = resolve(run, results[0].input);
+  const files = await readdir(input);
+  expect(files).toHaveLength(4);
+  expect(
+    files.every((name) => name === "pages.json" || /^[a-f0-9]{64}\.(html|xml)$/.test(name)),
+  ).toBe(true);
+  if (!("dir" in results[0])) throw Error(results[0].error);
+  const { site } = await loadSiteDef(resolve(run, results[0].dir, "site.json"));
+  expect(site?.list?.item).toBe("#news > li");
+}, 15000);
+
+it("保存HTMLを1枚ずつ入力から外し、元定義との照合は未使用記事も含めて行う", async () => {
+  const first = await rebuild(resolve(import.meta.dirname, "../fixtures/distinct/work"), output);
+  expect(first.site.list?.item).toBe("#block-b > li");
+  const { run, results } = await replay(first.dir, output);
+  expect(results[0]).toMatchObject({ kind: "full", sameCss: true, reproduced: true });
+  expect(results.find((r) => r.kind === "no-list")).toHaveProperty("error");
+  const held = results.filter((r) => r.kind === "held-article");
+  expect(held).toHaveLength(3);
+  expect(held.filter((r) => "reproduced" in r && r.reproduced)).toHaveLength(2);
+  for (const trial of held) {
+    const manifest = JSON.parse(await readFile(resolve(run, trial.input, "pages.json"), "utf8"));
+    expect(Object.keys(manifest.pages)).not.toContain(trial.omit);
+    if ("articles" in trial) {
+      expect(trial).toMatchObject({ inputVerdict: "ng", fullVerdict: "ok" });
+      expect(trial.articles.find((a) => a.held)).toMatchObject({
+        title: true,
+        body: true,
+        linked: true,
+      });
+    }
+  }
+}, 20000);

@@ -42,7 +42,9 @@ function scopedSelector(page: Document, rows: Row[]) {
   // li だけだと、採点から外したメニューまで本番の抽出に戻ってしまう。
   const parent = item.parentElement!;
   for (const css of selectors(parent)) choices.add(css + " > " + item.localName);
-  for (const css of [...choices].sort((a, b) => a.length - b.length)) {
+  // 今は唯一の li でも、メニュー追加後には広すぎる。安定した親の ID・クラスを優先。
+  const priority = (css: string) => Number(!/^[.#][\w-]+ > /.test(css));
+  for (const css of [...choices].sort((a, b) => priority(a) - priority(b) || a.length - b.length)) {
     const matched = page.querySelectorAll(css);
     if (matched.length === rows.length && rows.every((r, i) => matched[i] === r.item)) return css;
   }
