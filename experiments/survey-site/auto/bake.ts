@@ -12,6 +12,7 @@ import { parseSiteDef, RESULTS_DIR, SURVEY_SITE_CODE_PATTERN } from "../survey/r
 import { expandSeedUrl, openPages } from "../src/pages.ts";
 import { extractListItems, extractRows } from "../src/selectors.ts";
 import { documentOf } from "./dom.ts";
+import { listEvidence, reviewCsv } from "./pre-research.ts";
 
 type Candidate = { list: CrawlList; count?: number; exampleKeys?: string[] };
 type Ranked = {
@@ -19,9 +20,11 @@ type Ranked = {
   listCandidates?: Candidate[];
   suggestedDetail?: CrawlSite["detail"];
   originalDetail?: CrawlSite["detail"];
+  listDiffs?: unknown[];
+  review?: string[];
   error?: string;
 };
-type Selection = { rank: number; code?: string };
+type Selection = { rank: number; code?: string; reason?: string };
 type Options = {
   base?: string;
   code?: string;
@@ -32,6 +35,7 @@ type Options = {
   detail?: string;
   work?: string;
   out?: string;
+  preResearch?: boolean;
 };
 type Base = Omit<CrawlSite, "isEnabled"> & {
   isEnabled?: boolean;
@@ -91,6 +95,10 @@ type Picked = {
   seed: string;
   rank: number;
   selected: Candidate;
+  report: Ranked;
+  previousList?: CrawlList;
+  reason?: string;
+  evidence?: ReturnType<typeof listEvidence>;
   list: CrawlList;
   detail?: CrawlSite["detail"];
   review: string[];
@@ -111,6 +119,7 @@ function materialize(base: Base, picks: Picked[]) {
     const chosen = picks.find((p) => p.seed === seed.url);
     if (chosen) {
       const { browser, maxPages, ...old } = prior;
+      chosen.previousList = prior;
       seed.list = {
         ...(browser ? { browser } : {}),
         ...(maxPages ? { maxPages } : {}),
@@ -132,7 +141,12 @@ function materialize(base: Base, picks: Picked[]) {
 }
 
 // 選択時に記録した件数・URL例を確認し、さらに継承を反映した定義で全行を照合する。
-async function verify(pages: Awaited<ReturnType<typeof openPages>>, site: CrawlSite, pick: Picked) {
+async function verify(
+  pages: Awaited<ReturnType<typeof openPages>>,
+  site: CrawlSite,
+  pick: Picked,
+  previous?: CrawlList,
+) {
   const { seed, list, selected } = pick;
   const { crawlDate } = pages;
   const saved = await pages.get(expandSeedUrl(seed, crawlDate));
@@ -154,6 +168,7 @@ async function verify(pages: Awaited<ReturnType<typeof openPages>>, site: CrawlS
     });
     if (!isDeepStrictEqual(actual.items, items))
       throw Error("出力定義の抽出結果が候補と異なります " + seed);
+    return listEvidence(page, crawlDate, actual.items, actual.nextPageUrl, previous);
   } finally {
     page.defaultView?.close();
   }
@@ -226,7 +241,16 @@ export async function bake(input: string, opts: Options = {}) {
     if (!base && !body) review.push("本文未設定。仮の見出し h1 のみ");
     if (body && site.seeds.length > 1) review.push("本文設定は他のseedにも適用");
     if (list.articleUrlSource === "data-href") review.push("data-href は実験版の拡張");
-    group.picks.push({ seed: url, rank: pick.rank, selected, list, detail: body, review });
+    group.picks.push({
+      seed: url,
+      rank: pick.rank,
+      selected,
+      report: row,
+      reason: pick.reason,
+      list,
+      detail: body,
+      review,
+    });
     groups.set(site.code, group);
   }
   if (selections)
@@ -238,19 +262,66 @@ export async function bake(input: string, opts: Options = {}) {
     const site = materialize(base, picks);
     const checked = parseSiteDef(site);
     if (!checked.site) throw Error(site.code + " " + checked.errors);
-    if (pages) for (const pick of picks) await verify(pages, checked.site, pick);
+    if (pages) {
+      for (const pick of picks) {
+        const prior = opts.preResearch && opts.base ? pick.previousList : undefined;
+        pick.evidence = await verify(pages, checked.site, pick, prior);
+      }
+    }
     files.push(site);
   }
   await mkdir(out, { recursive: true });
-  const root = await mkdtemp(resolve(out, "bake-"));
+  const root = await mkdtemp(resolve(out, opts.preResearch ? "pre-research-" : "bake-"));
   const manifest = [];
+  const queue = [];
   for (const site of files) {
     const dir = resolve(root, site.code);
     await mkdir(dir);
     await writeFile(resolve(dir, "site.json"), JSON.stringify(site, null, 2) + "\n");
-    for (const { seed, rank, review } of groups.get(site.code)!.picks)
+    const { picks } = groups.get(site.code)!;
+    if (opts.preResearch) {
+      const urls = pages
+        ? picks.flatMap((p) => [
+            expandSeedUrl(p.seed, pages.crawlDate),
+            ...(p.evidence?.samples.map((item) => item.url) ?? []),
+          ])
+        : [];
+      const savedUrls = await pages?.copySaved(urls, resolve(dir, "work"));
+      const handoff = {
+        code: site.code,
+        stage: "pre-research",
+        status: "pending",
+        detailSource: picks.some((p) => p.detail)
+          ? detail === "original"
+            ? "originalDetail"
+            : "suggestedDetail"
+          : base
+            ? "inherited"
+            : "placeholder",
+        savedUrls,
+        untouchedSeeds: site.seeds
+          .filter((s) => !picks.some((p) => p.seed === s.url))
+          .map((s) => s.url),
+        proposals: picks.map((p) => ({
+          seed: p.seed,
+          rank: p.rank,
+          reason: p.reason,
+          previousList: base ? p.previousList : undefined,
+          evidence: p.evidence ?? null,
+          review: p.review,
+          candidateReview: p.report.review,
+          listCandidates: p.report.listCandidates,
+          listDiffs: p.report.listDiffs,
+        })),
+      };
+      for (const proposal of handoff.proposals)
+        queue.push({ code: site.code, name: site.name, ...proposal });
+      await writeFile(resolve(dir, "pre-research.json"), JSON.stringify(handoff, null, 2) + "\n");
+    }
+    for (const { seed, rank, review } of picks)
       manifest.push({ code: site.code, seed, rank, review });
   }
+  if (opts.preResearch) await writeFile(resolve(root, "review.csv"), reviewCsv(queue));
   await writeFile(resolve(root, "selection.json"), JSON.stringify(manifest, null, 2) + "\n");
   return {
     root,
@@ -274,6 +345,7 @@ if (import.meta.main) {
         detail: { type: "string" },
         work: { type: "string" },
         out: { type: "string" },
+        "pre-research": { type: "boolean" },
       },
     });
     if (positionals.length !== 1 || (values.rank !== undefined && values.ranks !== undefined))
@@ -284,6 +356,7 @@ if (import.meta.main) {
       JSON.stringify(
         await bake(positionals[0], {
           ...values,
+          preResearch: values["pre-research"],
           rank: values.rank === undefined ? undefined : Number(values.rank),
         }),
         null,

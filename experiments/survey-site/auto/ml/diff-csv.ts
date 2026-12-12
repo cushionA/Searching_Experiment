@@ -1,3 +1,4 @@
+import { csvLine } from "../csv.ts";
 import type { listReport } from "./list-report.ts";
 type Report = Awaited<ReturnType<typeof listReport>>;
 type Diff = Report["listDiffs"][number];
@@ -23,12 +24,7 @@ const columns = [
 ];
 
 function line(...values: (string | number | null)[]) {
-  // 見出しや題名を表計算ソフトで式として実行しない。
-  const cells = Array.from({ length: columns.length }, (_, i) => {
-    const text = String(values[i] ?? "").replace(/[\r\n]+/g, " ");
-    return '"' + (/^\s*[=+@-]/u.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"';
-  });
-  return cells.join(",") + "\r\n";
+  return csvLine(columns.length, ...values);
 }
 
 export const csvHeader = "\uFEFF" + line(...columns);

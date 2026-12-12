@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { JSDOM } from "jsdom";
@@ -17,6 +17,11 @@ export function expandSeedUrl(url: string, date: string) {
 
 type SavedPage = { status: number; file?: string; finalUrl?: string; pdf?: boolean };
 type Snapshot = { crawlDate: string; pages: Record<string, SavedPage> };
+
+function savedFile(dir: string, file: string) {
+  if (!/^[\w.-]+\.(?:html|xml)$/.test(file)) throw Error("不正な保存名");
+  return join(dir, file);
+}
 
 async function download(url: string, dir: string): Promise<SavedPage> {
   const response = await fetch(url, {
@@ -73,11 +78,10 @@ export async function openPages(dir: string, live: boolean) {
       snapshot.pages[url] = saved;
       await writeFile(path, JSON.stringify(snapshot, null, 2) + "\n");
     }
-    if (saved.file && !/^[\w.-]+\.(?:html|xml)$/.test(saved.file)) throw Error("不正な保存名");
     return {
       ...saved,
       url: saved.finalUrl ?? url,
-      text: saved.file ? await readFile(join(dir, saved.file), "utf8") : "",
+      text: saved.file ? await readFile(savedFile(dir, saved.file), "utf8") : "",
     };
   }
   // 保存済みレスポンスを優先。未取得の拡張子は候補を選ぶための手掛かりに限る。
@@ -97,7 +101,25 @@ export async function openPages(dir: string, live: boolean) {
     }
     return "unknown";
   }
-  return { crawlDate: snapshot.crawlDate, get, savedKind };
+  // 本調査への引き渡しには対象の一覧と見本だけを含める。未保存のURLは取得しない。
+  async function copySaved(urls: string[], destination: string) {
+    const subset: Snapshot = { crawlDate: snapshot.crawlDate, pages: {} };
+    await mkdir(destination, { recursive: true });
+    for (const input of urls) {
+      const parsed = new URL(input);
+      parsed.hash = "";
+      const url = parsed.href;
+      const saved = snapshot.pages[url];
+      if (!saved || subset.pages[url]) continue;
+      if (saved.file) {
+        await copyFile(savedFile(dir, saved.file), join(destination, saved.file));
+      }
+      subset.pages[url] = saved;
+    }
+    await writeFile(join(destination, "pages.json"), JSON.stringify(subset, null, 2) + "\n");
+    return Object.keys(subset.pages);
+  }
+  return { crawlDate: snapshot.crawlDate, get, savedKind, copySaved };
 }
 export type Pages = Pick<Awaited<ReturnType<typeof openPages>>, "get" | "crawlDate">;
 

@@ -56,6 +56,21 @@ npm run survey:bake -- list-comparisons.jsonl --base survey_results \
 }
 ```
 
+### 本調査に定義案を渡す
+
+```bash
+npm run survey:bake -- list-comparisons.jsonl --base survey_results \
+  --ranks ranks.json --work 保存ページのディレクトリ --pre-research --out ./exports
+```
+
+出力先は新しい `exports/pre-research-*`。順位指定に `{"code":"G2-001","rank":2,"reason":"上部メニューを除外"}` のように理由を付けられる。指定した順位を確定した後で元定義と比較する。通常の変換と同じ `site.json` を使うので、元の有効フラグも残る。運用先とは分けて扱う。
+
+- `review.csv` の確認順は 1 が記事URLの照合キーまたは並びの差、2 が未比較、3 が一致。片方だけのURL例と共通URLの題名・日付の差は正規化前のURLで比較する。差は誤りとは限らず、一致だけでも採用を決められない。
+- 各サイトの `pre-research.json` は未承認（`pending`）。順位、候補間の差、元設定、抽出例、本文設定の由来、一覧設定を変えなかったseedを含む。`previousVsProposal` の左が元、右が案。通常の記事リンク一覧だけが比較対象。
+- `--work` があれば、対象の一覧と各一覧の先頭3件のうち保存済みのデータだけをサイト別の `work/` に複製する。PDFは保存済みの応答記録を使う。未指定なら `evidence` は null。追加取得や採否の記録は行わない。
+
+本調査では出力ディレクトリのコピーを `SURVEY_RESULTS_DIR` に指定し、`npm run survey:check -- G2-001` のように検査する。未保存の見本や対象外のseedは別途確認する。題名・日付、ページ送り、本文・除外の妥当性は実際の取得結果を読んで判断する。
+
 ## 実行する
 
 リポジトリのルートから次を実行する。インストールには npm レジストリへの接続が必要。

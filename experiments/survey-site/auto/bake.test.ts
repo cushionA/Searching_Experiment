@@ -153,3 +153,68 @@ it("以前のseedなしJSONは明示したURLを使い、新規で本文がな�
   expect(current).not.toHaveProperty("enabled");
   expect(current.seeds[0].url).toBe(seed);
 });
+
+it("本調査用に未承認の案、元定義との差と見本を渡し、通常の出力定義は変えない", async () => {
+  const feed = seed + "rss";
+  const source = await save("base.json", {
+    ...base,
+    seeds: [...base.seeds, { url: feed, format: "rss" }],
+    list: { articleLink: "#block-a a" },
+  });
+  const input = await save("report.json", {
+    seed,
+    listCandidates: [{ list: { articleLink: "#block-b a" }, count: 6 }],
+    listDiffs: [],
+  });
+  const ranks = await save("ranks.json", { [seed]: { rank: 1, reason: "固有の反復行" } });
+  const opts = { base: source, out, work, ranks };
+  const plain = await bake(input, opts);
+  const { root } = await bake(input, { ...opts, preResearch: true });
+  const dir = resolve(root, base.code);
+  expect(await readdir(resolve(plain.root, base.code))).toEqual(["site.json"]);
+  expect(await readFile(resolve(dir, "site.json"), "utf8")).toBe(
+    await readFile(resolve(plain.root, base.code, "site.json"), "utf8"),
+  );
+  expect((await readdir(dir)).sort()).toEqual(["pre-research.json", "site.json", "work"]);
+  const report = JSON.parse(await readFile(resolve(dir, "pre-research.json"), "utf8"));
+  expect(report).toMatchObject({
+    stage: "pre-research",
+    status: "pending",
+    detailSource: "inherited",
+    untouchedSeeds: [feed],
+    savedUrls: [seed, seed + "101", seed + "102", seed + "103"],
+    proposals: [
+      {
+        rank: 1,
+        reason: "固有の反復行",
+        previousList: { articleLink: "#block-a a" },
+        evidence: {
+          count: 6,
+          crawlDate: "2026-12-01",
+          previousVsProposal: { oldCount: 6, keyRelation: "disjoint" },
+        },
+      },
+    ],
+  });
+  const snapshot = JSON.parse(await readFile(resolve(dir, "work/pages.json"), "utf8"));
+  expect(Object.keys(snapshot.pages)).toEqual(report.savedUrls);
+  expect(await readFile(resolve(dir, "work/index.html"), "utf8")).toEqual(
+    await readFile(resolve(work, "index.html"), "utf8"),
+  );
+  expect(await readFile(resolve(root, "review.csv"), "utf8")).toContain("重複なし");
+});
+
+it("保存ページなしの案は未比較とし、見本や検査済みの記録を作らない", async () => {
+  const { root } = await bake(await save("report.json", ranked), {
+    out,
+    code: base.code,
+    preResearch: true,
+  });
+  const dir = resolve(root, base.code);
+  expect((await readdir(dir)).sort()).toEqual(["pre-research.json", "site.json"]);
+  expect(JSON.parse(await readFile(resolve(dir, "pre-research.json"), "utf8"))).toMatchObject({
+    detailSource: "suggestedDetail",
+    proposals: [{ evidence: null }],
+  });
+  expect(await readFile(resolve(root, "review.csv"), "utf8")).toContain("未比較");
+});
