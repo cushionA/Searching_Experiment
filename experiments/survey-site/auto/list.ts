@@ -2,6 +2,7 @@ import type { CrawlList } from "../shared/crawl-site.ts";
 import { parseSiteDate } from "../shared/parse-site-date.ts";
 import { resolveHttpUrl } from "../src/items.ts";
 import { selectors, textOf } from "./dom.ts";
+import { navigation, probeList } from "./list-probe.ts";
 
 // 反復する行を探す。保存済み記事へのリンクと日付を根拠にナビゲーションを区別する。
 export function inferList(page: Document, savedUrls: Set<string>, date: string): CrawlList {
@@ -10,7 +11,7 @@ export function inferList(page: Document, savedUrls: Set<string>, date: string):
     { count: number; dated: number; saved: number; urls: Set<string>; list: CrawlList }
   >();
   for (const link of page.querySelectorAll("a[href]")) {
-    if (link.closest("nav,header,footer,aside,[role=navigation]") || !textOf(link)) continue;
+    if (link.closest(navigation) || !textOf(link)) continue;
     const url = resolveHttpUrl(link.getAttribute("href"), page.baseURI);
     if (!url || url === page.URL) continue;
     const row = link.closest("li,tr,article,dd") ?? link.parentElement;
@@ -45,7 +46,10 @@ export function inferList(page: Document, savedUrls: Set<string>, date: string):
     high = -Infinity;
   for (const { count, dated, saved, urls, list } of choices.values()) {
     if (!saved || !urls.size) continue;
-    const total = page.querySelectorAll(list.item!).length;
+    const matched = page.querySelectorAll(list.item!);
+    // 抽出時に同じセレクタがメニューへ広がるのを防ぐ。
+    if ([...matched].some((el) => el.closest(navigation))) continue;
+    const total = matched.length;
     const score =
       4 * saved +
       (3 * dated) / count +
@@ -57,6 +61,18 @@ export function inferList(page: Document, savedUrls: Set<string>, date: string):
       high = score;
     }
   }
+  // メニューが div 等の場合も、同数以上の保存記事を含むなら、単一の反復ブロックに絞る。
+  const scoped = probeList(page, date).list;
+  function savedMatches(list: CrawlList) {
+    const hits = new Set<string>();
+    for (const row of page.querySelectorAll(list.item!)) {
+      const a = list.articleLink === ":scope" ? row : row.querySelector(list.articleLink!);
+      const url = resolveHttpUrl(a?.getAttribute("href") ?? null, page.baseURI);
+      if (url && savedUrls.has(url)) hits.add(url);
+    }
+    return hits.size;
+  }
+  if (scoped && savedMatches(scoped) >= Math.max(1, best ? savedMatches(best) : 0)) return scoped;
   if (!best) throw Error("保存済み記事へのリンクを一覧から特定できません");
   return best;
 }
