@@ -3,11 +3,8 @@ import { openPages, expandSeedUrl } from "../../src/pages.ts";
 import { urlKey } from "../../shared/url-key.ts";
 import { documentOf } from "../dom.ts";
 import { DetailInferenceError, learnDetail } from "../detail.ts";
-import { inferNextPage } from "../pagination.ts";
 import { contrast } from "./contrast.ts";
-import { extractRows } from "../../src/selectors.ts";
-import { listOptions } from "./regions.ts";
-import { crosscheck } from "./crosscheck.ts";
+import { listReport } from "./list-report.ts";
 
 // 一覧から自動で1件を決める前に、違うURL列を返す上位候補を比較する。
 export async function suggest(work: string, seed: string, articles: string[] = []) {
@@ -28,27 +25,12 @@ export async function suggest(work: string, seed: string, articles: string[] = [
       else if (kind === "html") html.push(url);
       else unavailable.push(url);
     }
-    const nextPage = inferNextPage(page);
-    const options = listOptions(page, pages.crawlDate);
-    async function present({ list, kind, urls, rule }: (typeof options)[number]) {
-      const types = { html: 0, pdf: 0, pdfHint: 0, unknown: 0 };
-      for (const item of extractRows(page, list, pages.crawlDate).items)
-        types[await pages.savedKind(item.url)]++;
-      return {
-        list: { ...list, nextPage },
-        kind,
-        score: rule,
-        count: urls.length,
-        types,
-        exampleKeys: urls.slice(0, 3),
-        sampleMatches: undefined,
-      };
-    }
     if (html.length < 2)
       return {
-        listCandidates: await Promise.all(options.slice(0, 3).map((option) => present(option))),
+        ...(await listReport(page, pages)),
         pdfSamples,
         unavailable,
+        suggestedDetail: undefined,
         review: articles.length ? ["本文の比較には保存済みの異なるHTML記事が2件必要です"] : [],
       };
     const samples = await Promise.all(html.slice(0, 2).map(sample));
@@ -56,26 +38,28 @@ export async function suggest(work: string, seed: string, articles: string[] = [
       throw Error("別の記事を指定してください");
     const docs: [Document, Document] = [documentOf(samples[0]), documentOf(samples[1])];
     try {
-      const checked = crosscheck(
+      const report = await listReport(
         page,
-        pages.crawlDate,
-        options,
+        pages,
         docs.map((page, i) => ({ page, url: html[i] })),
-      ).slice(0, 3);
-      const listCandidates = await Promise.all(
-        checked.map(async ({ option, ...result }) => ({ ...(await present(option)), ...result })),
       );
       let learned;
       try {
         learned = learnDetail(samples);
       } catch (error) {
         if (!(error instanceof DetailInferenceError)) throw error;
-        return { listCandidates, pdfSamples, unavailable, review: [error.message] };
+        return {
+          ...report,
+          pdfSamples,
+          unavailable,
+          suggestedDetail: undefined,
+          review: [error.message],
+        };
       }
       const { template, review } = learned;
       const { fixed, safe, suggested } = contrast(docs, template.detail, review);
       return {
-        listCandidates,
+        ...report,
         pdfSamples,
         unavailable,
         originalDetail: template.detail,

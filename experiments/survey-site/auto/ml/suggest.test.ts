@@ -51,6 +51,15 @@ it("保存済み記事を候補に照合し、同じ記事の二重指定は拒�
     b = seed + "102";
   const result = await suggest(work, seed, [a, b]);
   expect(result.listCandidates).toHaveLength(3);
+  expect(result.listDiffs[0]).toMatchObject({
+    leftRank: 1,
+    rightRank: 2,
+    shared: 6,
+    onlyLeft: { count: 6 },
+    onlyRight: { count: 0 },
+  });
+  expect(result.listDiffs[0].onlyLeft.examples[0].url).toBe(seed + "201");
+  expect(result.listCandidates[1].sampleMatches).toBe(2);
   expect(result.listCandidates.find((c) => c.count === 6 && c.sampleMatches === 2)).toBeDefined();
   expect(result.suggestedDetail?.body).toEqual(["article"]);
   await expect(suggest(work, seed, [a, a])).rejects.toThrow("別の記事");

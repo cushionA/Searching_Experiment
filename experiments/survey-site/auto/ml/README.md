@@ -16,6 +16,34 @@
 
 一覧URLの評価にはPDFを含める。`types` の `pdf` は保存時の Content-Type または先頭の `%PDF-` で確認済み。`pdfHint` は未保存でパス末尾が .pdf のもの。`html` は保存されたHTMLとXHTML、`unknown` は残り。拡張子のないURLや同じパスの別ファイルを一律には分類しない。取得済みのPDFは本文学習に使わず、見本に指定された場合は `pdfSamples` に出す。未取得の見本などは `unavailable` に出す。HTMLが不足しても一覧案を返す。
 
+## 上位候補の差分
+
+単体の `survey:suggest` では `listCandidates` の最終順位で `listDiffs` を返す。見本による再採点後も、順位は配列の先頭を1位として数える。上位3候補なら1対2、1対3、2対3の3組。候補が0件か1件なら空配列。
+
+複数の保存済みHTML一覧をまとめて比較する場合は、一覧URLの文字列配列をJSONファイルで渡す。元定義も記事見本も使わない。以下はリポジトリ内の見本で試せる。
+
+```bash
+out=$(mktemp -d)
+printf '%s\n' '["https://city.example/news/"]' > "$out/seeds.json"
+npm run --silent survey:diff -- fixtures/distinct/work "$out/seeds.json" \
+  --csv "$out/comparison.csv" > "$out/list-comparisons.jsonl"
+```
+
+標準出力は1一覧1行のJSONL。任意の `--csv` は1組1行のUTF-8 BOM付きCSVを新規作成する。比較できない一覧も状態欄に残す。未保存などの失敗はJSONの `error` に記録して処理を続け、最後に終了コード1を返す。再実行時は出力先を変える。
+
+| フィールド | 読み方 |
+|---|---|
+| `leftRank` / `rightRank` | 比較した2候補の順位 |
+| `relation` | 取得URL列の関係。順序込み一致は `same`、順序だけ異なる場合は `orderOnly`、左または右がもう片方を含む場合は `leftSuperset` または `rightSuperset`、一部重複は `partial`、共通なしは `disjoint` |
+| `shared` / `overlap` | 共通URL数と、共通URL数を両候補の固有URL総数で割った値 |
+| `onlyLeft` / `onlyRight` | 片側だけの件数と最大3例。4件以上なら先頭・中央・末尾。例にはURL、一覧の題名、日付、取得できた場合は近くの見出しを付ける |
+| `firstDifferentRow` | URL、一覧の正規化済み題名、日付のどれかが最初に異なる行。1始まりで、一致なら `null` |
+| `changedMetadata` | 同じURLで題名か日付が違う件数。該当時は `changedExample`、順序だけが異なる場合は `orderExample` に左右の例を出す |
+| `keyRelation` / `normalizedRelation` | 各候補の重複判定キーでの関係と、両方に同じURL正規化を適用した関係。後者はフラグメントや追跡パラメータを除く |
+| `generatedUrlRank` | HTML定義生成時のみ。生成した一覧の正規化URL列が一致する順位。該当なしは `null` |
+
+差分は一覧の抽出結果を比較するためのもの。本文やページ送りの良否は別途確認する。レビューでは共通部分と片側の例を照らし合わせ、年度リンクや別タブ、添付資料の混入、回収漏れを確認する。見出しは推定で、題名は160文字、見出しは100文字まで表示する。件数や共通率だけで採否を決めない。スクリプトはAIを呼び出さない。
+
 ## 本文候補
 
 記事2件を渡すと `learnDetail` で初期案を作る。抽出した本文が2件で同一、かつ抽出本文と Defuddle の一致度が低い場合は、見出しとのDOM上の距離、テキストの違い、長さ、リンク比率から別のコンテナを探す。次に、両方で同じCSSが一意に選ぶ同一文章の要素のうち、各本文の半分以下で、補助欄を示す名前もあるものを除外候補にする。共通の条文などもあるため、元の案と `suggestedDetail` を比較してから使う。変更案には変更前の `review` も併記する。

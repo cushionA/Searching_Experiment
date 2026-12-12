@@ -11,6 +11,7 @@ import { learnDetail, type Template } from "./detail.ts";
 import { documentOf, type Sample } from "./dom.ts";
 import { probeList } from "./list-probe.ts";
 import { inferList } from "./list.ts";
+import { listReport } from "./ml/list-report.ts";
 
 type Options = {
   code: string;
@@ -60,6 +61,7 @@ export async function generate({
     seeds: [{ url: seed, format: rss ? "rss" : "html" }],
     detail: { title: "h1" },
   };
+  let comparisonReport: Awaited<ReturnType<typeof listReport>> | { error: string } | undefined;
   let listProbe: ReturnType<typeof probeList> | undefined;
   if (reference !== undefined && rss) throw Error("比較ページの指定は HTML 一覧のみ対応しています");
   async function readItems() {
@@ -75,7 +77,14 @@ export async function generate({
         if (!listProbe.list) throw Error("一覧を保留: " + listProbe.reason);
         site.list = listProbe.list;
       } else site.list = inferList(page, savedUrls, crawlDate);
-      return extractListItems({ page, pageUrl: url.href, site, crawlDate }).items;
+      const { items } = extractListItems({ page, pageUrl: url.href, site, crawlDate });
+      // 生成に採用した記事から順位を決めると循環するので、一覧だけで比較する。
+      try {
+        comparisonReport = await listReport(page, pages, [], items);
+      } catch (error) {
+        comparisonReport = { error: error instanceof Error ? error.message : String(error) };
+      }
+      return items;
     } finally {
       comparison?.defaultView?.close();
       page.defaultView?.close();
@@ -131,7 +140,14 @@ export async function generate({
   if (checks.verdict !== "ok") report.review.push("survey:check " + checks.verdict);
   await saveJson(resolve(dir, "checks.json"), checks);
   await saveJson(resolve(dir, "template.json"), template);
+  const listComparison = comparisonReport ? "list-comparison.json" : undefined;
+  if (comparisonReport && listComparison) {
+    await saveJson(resolve(dir, listComparison), { seed, ...comparisonReport });
+    if ("error" in comparisonReport)
+      report.review.push("一覧候補の比較に失敗: " + comparisonReport.error);
+  }
   await saveJson(resolve(dir, "generation.json"), {
+    listComparison,
     ...report,
     reference,
     listProbe,
@@ -142,6 +158,7 @@ export async function generate({
     dir,
     site,
     template,
+    listComparison,
     verdict: checks.verdict,
     method: report.method,
     review: report.review,

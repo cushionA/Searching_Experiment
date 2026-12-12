@@ -30,6 +30,16 @@ const work = resolve(import.meta.dirname, "../fixtures/news/work");
 it("既存 site.json なしで HTML 一覧と記事を推定し従来の検査に通す", async () => {
   const seed = "https://city.example/news/{yyyy}/";
   const result = await generate({ work, output, seed, code: "G1-001" });
+  expect(result.listComparison).toBe("list-comparison.json");
+  const comparison = JSON.parse(
+    await readFile(resolve(result.dir, result.listComparison!), "utf8"),
+  );
+  expect(comparison).toMatchObject({
+    seed,
+    listCandidates: expect.any(Array),
+    listDiffs: expect.any(Array),
+  });
+  expect(comparison).toHaveProperty("generatedUrlRank");
   expect(result.site.seeds).toEqual([{ url: seed, format: "html" }]);
   expect(result.review).toContain("記事が1件のみ");
   const { site } = await loadSiteDef(resolve(result.dir, "site.json"));
@@ -47,6 +57,7 @@ it("RSS は一覧セレクタを生成せず、同じ書式の過去の定義を
   const first = await generate(args);
   const second = await generate({ ...args, previous: first.template });
   expect(first.site.list).toBeUndefined();
+  expect(first.listComparison).toBeUndefined();
   expect(first.site.seeds[0].format).toBe("rss");
   expect(second.method).toBe("reuse");
   expect(second.dir).not.toBe(first.dir);

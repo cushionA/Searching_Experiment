@@ -1,6 +1,6 @@
 import { CRAWL_SITE_DEFAULTS, type CrawlList, type CrawlSite } from "../shared/crawl-site.ts";
 import { parseSiteDate } from "../shared/parse-site-date.ts";
-import { collectItems, resolveHttpUrl } from "./items.ts";
+import { collectItems, resolveHttpUrl, type ListItem } from "./items.ts";
 
 type Input = { page: Document; pageUrl: string; site: CrawlSite; crawlDate: string };
 
@@ -122,6 +122,7 @@ export function extractRows(
   list: CrawlList,
   crawlDate: string,
   pageUrl = page.URL,
+  sources?: Map<ListItem, Element>,
 ) {
   const base = page.baseURI || pageUrl;
   const { items, dropped, add } = collectItems(list);
@@ -152,11 +153,14 @@ export function extractRows(
         : [first];
     for (const link of links) {
       count++;
+      const index = items.length;
       add(
         readUrl(link, list.articleUrlSource, base),
         link ? titleForLink(row, link, list) : "",
         siteDate,
       );
+      // 重複や除外で落ちたリンクの見出しを、採用された記事に紐づけない。
+      if (link && items[index]) sources?.set(items[index], link);
     }
   }
   return { items, dropped, rows: count };

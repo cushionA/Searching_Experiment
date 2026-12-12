@@ -16,6 +16,8 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 - 手元の保存済み一覧と記事から作る場合は `npm run survey:generate -- G1-001 --seed '一覧URL' --work 'workディレクトリ'`。過去のテンプレートがある場合は `--template 'template.jsonのパス'` を足す。入力不足や未対応の構造ではエラーと不足内容を報告する
 - 共通メニューと固有の反復行を比較して一覧を推定する場合は、同じ origin で保存済みの別ページを `--reference '比較URL'` で指定する。入力は同じ `work/pages.json`。比較に使ったページ、`generation.json` の `listProbe` と保留理由を報告する。記事 URL の一覧を正解として候補を選ばない。見本は `fixtures/distinct/work`、再現手順は `auto/README.md` の「固有の反復行で選ぶ」
 - 一覧推定の保留や定型文の誤抽出を調べる場合は `npm run survey:suggest -- WORK SEED [記事URL ...]`。保存済みページのみ使用する。HTML見本が2件あれば上位5案を再採点する。候補の URL 数、確認済みPDFと推定PDFの内訳、見本の一致数、本文と除外の変更案を報告し、上位候補を自動で採用しない。通常の提案には ML も Python も不要
+- HTML定義の生成・復元後は `list-comparison.json`、単体の提案時は `listDiffs` で候補の差分を確認する。先頭が同じ場合も片側だけの題名・URLや周辺見出しを見て、余分なメニューと記事の抜けを区別する。`generatedUrlRank` は生成したURL列と一致する順位を表す。候補の比較だけを依頼されたときは採用・書き換えをしない
+- 保存した複数のHTML一覧の差分は `npm run --silent survey:diff -- WORK seeds.json --csv 比較.csv > 比較.jsonl` で出す。出力は新しい作業ディレクトリに置く。入力は一覧URLの配列。失敗した一覧は `error` を確認する。詳しくは [差分の見方](../../../experiments/survey-site/auto/ml/README.md#上位候補の差分) を参照
 - ページ送りは `survey:list` の `nextPage` と生成定義の `list.nextPage` を確認する。元定義との比較では、両方とも未検出のケースを検出成功件数に加えない。先頭ページでの遷移先の一致と、次ページ以降の巡回確認を分けて報告する
 - 定義を伏せる実験で一覧 URL も未指定なら `npm run survey:rebuild -- 'workディレクトリ'`。元定義と比較するときは `npm run survey:replay -- 'site.json と work があるディレクトリ'`。原本を保持し、定義を含まない入力を別に作る。生成後の `comparison.json` で抽出結果の一致、記事を伏せた試行、追加メニューの影響を区別して報告する。詳細は `auto/README.md` の「定義を伏せて復元する」
 - 動作を試す場合は `npm run survey:experiment` で改修前・誤一致・修復後の結果を比較する

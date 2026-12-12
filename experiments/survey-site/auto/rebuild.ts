@@ -75,6 +75,10 @@ export async function rebuild(work: string, output: string, code = "G1-001") {
 if (import.meta.main) {
   const [work, code] = process.argv.slice(2);
   if (!work) throw Error("npm run survey:rebuild -- workディレクトリ [サイトコード]");
-  const { dir, site, verdict, review } = await rebuild(resolve(work), RESULTS_DIR, code);
-  console.log(JSON.stringify({ dir, site, verdict, review }, null, 2));
+  const { dir, site, verdict, review, listComparison } = await rebuild(
+    resolve(work),
+    RESULTS_DIR,
+    code,
+  );
+  console.log(JSON.stringify({ dir, site, verdict, review, listComparison }, null, 2));
 }
