@@ -1,5 +1,7 @@
 # survey-site の改善実験
 
+LLM を使わずに定義を作るときは [自動生成の手順と評価結果](auto/README.md) を参照。依存を入れた後に `npm run survey:experiment` で試せる。
+
 このリポジトリを開いた Codex に `$survey-site でオフライン練習をして、検査結果と保存先を教えて` と依頼する。架空の市の保存ページを使って Codex が `site.json` を作り、検査する。毎回 `survey_results/practice-*/G1-001/` を新しく作るので過去の結果も残る。スキルが候補に出ないときは、リポジトリで新しいセッションを開くか、[SKILL.md](../../.agents/skills/survey-site/SKILL.md) を指定する。
 
 ## コマンドで動作を確かめる

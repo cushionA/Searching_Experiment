@@ -1,6 +1,6 @@
 ---
 name: survey-site
-description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json）を作り、一覧・記事のセレクタやフィードの欠けを検査する。指定されたサイトの調査、保存済みページでの改善実験、survey-site のオフライン練習に使う。
+description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json）を作り、一覧・記事のセレクタやフィードの欠けを検査する。指定されたサイトの調査、LLMなしの定義生成、保存済みページでの改善実験、survey-site のオフライン練習に使う。
 ---
 
 # 1サイトの取得定義を調査して作る
@@ -8,6 +8,14 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 リポジトリのルートから `cd experiments/survey-site`。Node.js 24.15 以上の 24 系または 26 以上を使い、依存がなければ `npm ci` を実行する。以降のパスはこのディレクトリからの相対パス。項目の選び方は [references/site-json.md](references/site-json.md)、スキーマは `shared/crawl-site.ts` を参照する。
 
 候補のセレクタは `npm run survey:check` で確かめる。添付版の判定とスキーマを使い、取得・抽出はこのリポジトリ専用の実装を使う。本番との一致は保証しない。既定の検査では通信しない。
+
+## LLM なしの定義生成
+
+「LLM なし」「自動推定」「Similo で修復」の指定があれば、ここで次の処理を行い、手動の手順には進まない。セレクタを人手で補正せず結果を報告する。
+
+- 手元の保存済み一覧と記事から作る場合は `npm run survey:generate -- G1-001 --seed '一覧URL' --work 'workディレクトリ'`。過去のテンプレートがある場合は `--template 'template.jsonのパス'` を足す。入力不足や未対応の構造ではエラーと不足内容を報告する
+- 動作を試す場合は `npm run survey:experiment` で改修前・誤一致・修復後の結果を比較する
+- 自動生成と検査は通信しない。出力は `survey_results/` 内の新規ディレクトリ。`generation.json` の review、`checks.json` の指摘、入出力のパスを伝える。判定が ok でも正解本文との一致は保証されない
 
 ## オフライン練習
 

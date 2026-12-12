@@ -1,0 +1,62 @@
+import type { CrawlList } from "../shared/crawl-site.ts";
+import { parseSiteDate } from "../shared/parse-site-date.ts";
+import { resolveHttpUrl } from "../src/items.ts";
+import { selectors, textOf } from "./dom.ts";
+
+// 反復する行を探す。保存済み記事へのリンクと日付を根拠にナビゲーションを区別する。
+export function inferList(page: Document, savedUrls: Set<string>, date: string): CrawlList {
+  const choices = new Map<
+    string,
+    { count: number; dated: number; saved: number; urls: Set<string>; list: CrawlList }
+  >();
+  for (const link of page.querySelectorAll("a[href]")) {
+    if (link.closest("nav,header,footer,aside,[role=navigation]") || !textOf(link)) continue;
+    const url = resolveHttpUrl(link.getAttribute("href"), page.baseURI);
+    if (!url || url === page.URL) continue;
+    const row = link.closest("li,tr,article,dd") ?? link.parentElement;
+    const item = row && row.querySelectorAll("a[href]").length === 1 ? row : link;
+    const dateNode = [...item.querySelectorAll("time,.date,[datetime],span,td")].find((el) =>
+      parseSiteDate(el.getAttribute("datetime") ?? textOf(el), date),
+    );
+    const dateSelector =
+      dateNode && selectors(dateNode).find((s) => item.querySelector(s) === dateNode);
+    for (const itemSelector of selectors(item)) {
+      const list = {
+        item: itemSelector,
+        articleLink: item === link ? ":scope" : "a[href]",
+        date: dateSelector,
+      };
+      const entry = choices.get(itemSelector) ?? {
+        count: 0,
+        dated: 0,
+        saved: 0,
+        urls: new Set<string>(),
+        list,
+      };
+      if (dateSelector) entry.list.date = dateSelector;
+      entry.count++;
+      entry.dated += Number(!!dateSelector);
+      entry.saved += Number(savedUrls.has(url));
+      entry.urls.add(url);
+      choices.set(itemSelector, entry);
+    }
+  }
+  let best: CrawlList | undefined,
+    high = -Infinity;
+  for (const { count, dated, saved, urls, list } of choices.values()) {
+    if (!saved || !urls.size) continue;
+    const total = page.querySelectorAll(list.item!).length;
+    const score =
+      4 * saved +
+      (3 * dated) / count +
+      Math.log1p(urls.size) -
+      (3 * (total - count)) / total -
+      list.item!.length * 0.01;
+    if (score > high) {
+      best = list;
+      high = score;
+    }
+  }
+  if (!best) throw Error("保存済み記事へのリンクを一覧から特定できません");
+  return best;
+}
