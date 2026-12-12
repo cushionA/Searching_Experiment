@@ -54,7 +54,7 @@ const httpUrlSchema = type(/^https?:\/\/\S+$/).describe("http(s):// で始まる
 const selectorSchema = type("string > 0");
 
 /** 一覧ページの読み方（記事リンク・タイトル・日付・次のページのセレクタと、行・ページを記事にする指定）。 */
-const listSchema = type({
+export const listSchema = type({
   "browser?": browserSchema,
   "item?": selectorSchema,
   "articleLink?": selectorSchema,
@@ -128,7 +128,7 @@ const seedSchema = type({
 });
 export type CrawlSeed = typeof seedSchema.infer;
 
-const detailSchema = type({
+export const detailSchema = type({
   "browser?": browserSchema,
   title: selectorSchema,
   "date?": selectorSchema,

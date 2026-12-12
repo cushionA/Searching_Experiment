@@ -32,6 +32,10 @@ const VALIDATION_SITE_CODE = "C-000";
  */
 export async function loadSiteDef(path: string): Promise<LoadedSiteDef> {
   const json: unknown = JSON.parse(await readFile(path, "utf8"));
+  return parseSiteDef(json);
+}
+
+export function parseSiteDef(json: unknown): LoadedSiteDef {
   const current = toCurrentSiteDef(json);
   const result = crawlSiteSchema({ ...current, code: VALIDATION_SITE_CODE });
   // 検証に通った定義は、調査のサイトコードに戻して返す

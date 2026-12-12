@@ -12,6 +12,50 @@ npm run survey:suggest -- fixtures/distinct/work https://city.example/news/ \
 
 保存済みの一覧から違うURL列を返すCSSを最大3候補出す。`listDiffs` で全組の共通率、片側だけの題名・URL、順序や日付の違いを確認できる。一括比較には [survey:diff](ml/README.md#上位候補の差分) を使う。保存済みのHTML記事を2件指定すると、リンク先の見出し・日付などで上位5案を再採点し、本文の再探索や補助欄の除外も試せる。PDFの確認済み件数と拡張子からの推定件数は分けて表示する。自動採用せず、既存の定義や検査結果を変更しない。詳しくは [候補の比較実験](ml/README.md) を参照。
 
+## ランク付き候補を site.json に変換する
+
+`survey:bake` は選択した候補を元スキルの取得定義に変換する。LLMやネットワークは使わない。順位は `listCandidates` の先頭から1、2、3で、スコア順に並べ直さない。省略時は1位。出力は毎回新しい `survey_results/bake-*/サイトコード/site.json`。順位・差分・得点は定義に含めず、選択順位と確認事項は同じ出力ルートの `selection.json` に記録する。
+
+### 1件の変換
+
+`experiments/survey-site` で `npm ci` の後に実行する。以下は同梱の見本で試せる。
+
+```bash
+out=$(mktemp -d)
+npm run --silent survey:suggest -- fixtures/distinct/work https://city.example/news/ \
+  https://city.example/news/101 https://city.example/news/102 > "$out/candidates.json"
+npm run survey:bake -- "$out/candidates.json" --rank 2 \
+  --code G1-001 --name 実験市 --work fixtures/distinct/work --out "$out"
+```
+
+既存の定義を使う場合は以下のように指定する。`list-comparison.json`、`survey:suggest` のJSON、候補レポートの配列、`survey:diff` のJSONLを読める。旧版の単体JSONに seed がない場合は `--seed URL` を指定する。複数件の入力で `--seed` を指定すると、そのURLだけを選ぶ。
+
+```bash
+npm run survey:bake -- list-comparison.json --base site.json --rank 2
+```
+
+- `--base` は元のサイトコード・有効状態・名前・取得設定・本文設定などを維持する。`enabled` や `groupNo` を使う旧形式もそのまま保つ。対象はURLが完全一致するHTML seed。元ファイルや他のseedの読み方は変更しない。
+- 一覧は候補の `list` に置き換える。`browser` と `maxPages` を引き継ぎ、それ以外で候補にない古い日付・タイトル・URLフィルタ・ページ送り等は外す。元の共通設定が復活しないよう必要に応じて各seedに設定を展開する。外れた項目は `selection.json` で確認する。
+- `--base` なしで `--code` を指定すると、1一覧から収集オフの下書きを作る。サイトURLはseedのorigin、名前の既定はホスト名、発行順は1。本文は `suggestedDetail` があれば使用し、なければ仮の見出し `h1` だけを入れて要確認とする。
+- `--detail suggested` で提案本文、`--detail original` で提案の修正前の本文を選べる。これらはサイト内の全seedに共通。`--detail keep` は本文候補を適用しない。複数の異なる本文候補を同時に指定すると停止する。
+- `--work DIR` は任意。保存された一覧HTMLで候補の件数・URL例を確認し、候補と出力定義の全行が一致することを検証する。記事本文や2ページ目以降の品質は別途確認する。実験版の `data-href` は外部クローラ側の対応が必要。
+
+### 複数件の変換
+
+```bash
+npm run survey:bake -- list-comparisons.jsonl --base survey_results \
+  --ranks ranks.json --out ./exports
+```
+
+`--base` は `G2-001/site.json` などの親ディレクトリ、または元定義のJSON配列も指定できる。`--ranks` を使うと記載されたURLだけが対象。同じURLを複数のサイトで使う場合はコードも書く。範囲外の順位や曖昧な対応は、書き出し前にエラーになる。
+
+```json
+{
+  "https://example.org/news/": 2,
+  "https://example.org/other/": { "code": "G2-001", "rank": 1 }
+}
+```
+
 ## 実行する
 
 リポジトリのルートから次を実行する。インストールには npm レジストリへの接続が必要。

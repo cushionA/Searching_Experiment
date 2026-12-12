@@ -27,6 +27,7 @@ export async function suggest(work: string, seed: string, articles: string[] = [
     }
     if (html.length < 2)
       return {
+        seed,
         ...(await listReport(page, pages)),
         pdfSamples,
         unavailable,
@@ -49,6 +50,7 @@ export async function suggest(work: string, seed: string, articles: string[] = [
       } catch (error) {
         if (!(error instanceof DetailInferenceError)) throw error;
         return {
+          seed,
           ...report,
           pdfSamples,
           unavailable,
@@ -59,6 +61,7 @@ export async function suggest(work: string, seed: string, articles: string[] = [
       const { template, review } = learned;
       const { fixed, safe, suggested } = contrast(docs, template.detail, review);
       return {
+        seed,
         ...report,
         pdfSamples,
         unavailable,

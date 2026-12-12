@@ -13,6 +13,7 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 
 「LLM なし」「自動推定」「Similo で修復」の指定があれば、ここで次の処理を行い、手動の手順には進まない。セレクタを人手で補正せず結果を報告する。
 
+- ランク付き候補を取得定義に焼く場合は `npm run survey:bake -- 候補.json --base 元のsite.json --rank 2` のように指定する。新規下書きは `--base` の代わりに `--code G1-001`、一括変換は `--ranks 選択.json`、保存HTMLとの照合は `--work DIR` を使う。出力先と `selection.json` の確認事項を報告する。[変換手順](../../../experiments/survey-site/auto/README.md#ランク付き候補を-sitejson-に変換する) を参照
 - 手元の保存済み一覧と記事から作る場合は `npm run survey:generate -- G1-001 --seed '一覧URL' --work 'workディレクトリ'`。過去のテンプレートがある場合は `--template 'template.jsonのパス'` を足す。入力不足や未対応の構造ではエラーと不足内容を報告する
 - 共通メニューと固有の反復行を比較して一覧を推定する場合は、同じ origin で保存済みの別ページを `--reference '比較URL'` で指定する。入力は同じ `work/pages.json`。比較に使ったページ、`generation.json` の `listProbe` と保留理由を報告する。記事 URL の一覧を正解として候補を選ばない。見本は `fixtures/distinct/work`、再現手順は `auto/README.md` の「固有の反復行で選ぶ」
 - 一覧推定の保留や定型文の誤抽出を調べる場合は `npm run survey:suggest -- WORK SEED [記事URL ...]`。保存済みページのみ使用する。HTML見本が2件あれば上位5案を再採点する。候補の URL 数、確認済みPDFと推定PDFの内訳、見本の一致数、本文と除外の変更案を報告し、上位候補を自動で採用しない。通常の提案には ML も Python も不要
