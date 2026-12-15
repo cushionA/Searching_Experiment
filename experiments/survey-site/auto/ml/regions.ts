@@ -10,6 +10,7 @@ export type Candidate = {
   urls: string[];
   rule: number;
   kind: "path" | "attribute" | "repeat" | "column" | "fragment";
+  x?: ReturnType<typeof features>;
 };
 
 // 兄弟ブロックの先頭からの相対位置もパスに含め、dt,dd と dd,dt を区別する。
@@ -90,8 +91,8 @@ function scopes(parent: Element) {
 
 export function listOptions(page: Document, crawlDate: string, base = linkCandidates(page)) {
   const results = new Map<string, Candidate>();
-  for (const { css, urls, rule } of base) {
-    results.set(JSON.stringify(urls), { list: { articleLink: css }, urls, rule, kind: "path" });
+  for (const { css, urls, rule, x } of base) {
+    results.set(JSON.stringify(urls), { list: { articleLink: css }, urls, rule, kind: "path", x });
   }
   const tried = new Set<string>();
   function offer(list: CrawlList, kind: Candidate["kind"]) {
@@ -137,6 +138,7 @@ export function listOptions(page: Document, crawlDate: string, base = linkCandid
         urls,
         rule,
         kind: keep ? "fragment" : kind,
+        x,
       });
     }
   }

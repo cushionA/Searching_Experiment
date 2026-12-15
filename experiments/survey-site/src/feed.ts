@@ -3,6 +3,20 @@ import type { CrawlSite } from "../shared/crawl-site.ts";
 import { toJstDateString } from "../shared/date.ts";
 import { collectItems, resolveHttpUrl } from "./items.ts";
 
+// 先頭の XML 宣言・処理命令・コメントを読み飛ばして、フィードの根要素で始まるかを見る。
+// 正規表現の繰り返しでコメントを飛ばすと、コメントの多い HTML で指数時間になるので順に切り出す。
+export function looksLikeFeed(text: string) {
+  let rest = text.replace(/^\uFEFF/, "").trimStart();
+  for (;;) {
+    const close = rest.startsWith("<?") ? "?>" : rest.startsWith("<!--") ? "-->" : null;
+    if (!close) break;
+    const end = rest.indexOf(close);
+    if (end < 0) return false;
+    rest = rest.slice(end + close.length).trimStart();
+  }
+  return /^<(?:rss|rdf:RDF|feed)\b/i.test(rest);
+}
+
 export function extractFeedItems({
   xml,
   feedUrl,

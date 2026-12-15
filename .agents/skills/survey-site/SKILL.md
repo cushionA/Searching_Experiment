@@ -18,6 +18,8 @@ description: 1サイトの静的HTMLやRSS・Atomから取得定義（site.json�
 
 「LLM なし」「自動推定」「Similo で修復」の指定があれば、ここで次の処理を行い、手動の手順には進まない。セレクタを人手で補正せず結果を報告する。
 
+- ブランク（seed とサイト名だけの `result.json`）を埋める場合は `npm run survey:fill -- ブランク 出力先 --work-root 保存先`。ブランクは1ファイルか `<original_no>/<kanri_code>/result.json` のディレクトリ。既定は保存済みページだけを使う。未保存のページの取得が依頼の範囲内なら `--live`（1サイト10回まで、同じサイトへ1秒間隔）、JavaScript で描くサイトも対象なら `--render` を付ける。一覧は seed と同じ origin の2ページ目・トップとの差分を含む学習済みの順位で選び、確率が `auto/list-weights.json` の `threshold` 未満なら `SELECTOR_NOT_FOUND` で保留し、`confident` 未満なら埋めたうえで `review` に要確認を出す。保存済みの記事 URL を一覧の正解として使わない。出力の `fill-summary.csv`、各サイトの `fill.json` の `list.candidates`（上位5案と確率）と `review`、`result.json` の `meta.fill` を報告する。確率は正解率の目安で、一致は保証しない。評価と再学習の手順は [bench/README.md](../../../experiments/survey-site/bench/README.md)
+
 - ランク付き候補を取得定義に焼く場合は `npm run survey:bake -- 候補.json --base 元のsite.json --rank 2` のように指定する。新規下書きは `--base` の代わりに `--code G1-001`、一括変換は `--ranks 選択.json`、保存HTMLとの照合は `--work DIR` を使う。出力先と `selection.json` の確認事項を報告する。[変換手順](../../../experiments/survey-site/auto/README.md#ランク付き候補を-sitejson-に変換する) を参照
 - 手元の保存済み一覧と記事から作る場合は `npm run survey:generate -- G1-001 --seed '一覧URL' --work 'workディレクトリ'`。過去のテンプレートがある場合は `--template 'template.jsonのパス'` を足す。入力不足や未対応の構造ではエラーと不足内容を報告する
 - 共通メニューと固有の反復行を比較して一覧を推定する場合は、同じ origin で保存済みの別ページを `--reference '比較URL'` で指定する。入力は同じ `work/pages.json`。比較に使ったページ、`generation.json` の `listProbe` と保留理由を報告する。記事 URL の一覧を正解として候補を選ばない。見本は `fixtures/distinct/work`、再現手順は `auto/README.md` の「固有の反復行で選ぶ」

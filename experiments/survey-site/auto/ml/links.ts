@@ -85,22 +85,32 @@ export function features({ root, links, path }: Group) {
 }
 
 // 教師データを使わずに全候補を列挙。URL 順が同じ候補は一つにまとめる。
+// 同じ URL 列を返す枠が入れ子で複数あるときは、ID・クラスを使った短い CSS の枠を残す。
+// 外側の body > main > ul … はページの改修で外れやすく、特徴量も外側の枠で測ってしまう。
+function preference(css: string) {
+  return [-(css.match(/[.#][\w-]+/g)?.length ?? 0), css.length];
+}
+
+// 教師データを使わずに全候補を列挙。URL 順が同じ候補は一つにまとめる。
 export function linkCandidates(page: Document) {
-  const seen = new Set<string>();
-  const candidates = [];
+  const chosen = new Map<string, { group: Group; css: string; urls: string[] }>();
   for (const group of groups(page)) {
     const urls = [...new Set(group.links.map((l) => l.key))];
     if (urls.length < 3) continue;
     const signature = JSON.stringify(urls);
-    if (seen.has(signature)) continue;
     const css = selectorFor(group);
     if (!css) continue;
-    seen.add(signature);
-    const x = features(group);
-    const rule = ruleScore(x);
-    candidates.push({ css, urls, x, rule });
+    const previous = chosen.get(signature);
+    if (previous) {
+      const [a, b] = [preference(css), preference(previous.css)];
+      if (a[0] > b[0] || (a[0] === b[0] && a[1] >= b[1])) continue;
+    }
+    chosen.set(signature, { group, css, urls });
   }
-  return candidates;
+  return [...chosen.values()].map(({ group, css, urls }) => {
+    const x = features(group);
+    return { css, urls, x, rule: ruleScore(x) };
+  });
 }
 
 export function ruleScore(x: ReturnType<typeof features>) {

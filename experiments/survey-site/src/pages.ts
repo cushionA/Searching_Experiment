@@ -15,7 +15,7 @@ export function expandSeedUrl(url: string, date: string) {
     .replace(/\{yyyy([+-]1)\}/g, (_, offset) => String(Number(year) + Number(offset)));
 }
 
-type SavedPage = { status: number; file?: string; finalUrl?: string; pdf?: boolean };
+export type SavedPage = { status: number; file?: string; finalUrl?: string; pdf?: boolean };
 type Snapshot = { crawlDate: string; pages: Record<string, SavedPage> };
 
 function savedFile(dir: string, file: string) {
@@ -23,7 +23,7 @@ function savedFile(dir: string, file: string) {
   return join(dir, file);
 }
 
-async function download(url: string, dir: string): Promise<SavedPage> {
+export async function download(url: string, dir: string): Promise<SavedPage> {
   const response = await fetch(url, {
     headers: { "User-Agent": INFRA_CONFIG.CLIENT_USER_AGENT },
     signal: AbortSignal.timeout(60_000),
@@ -53,7 +53,7 @@ async function download(url: string, dir: string): Promise<SavedPage> {
 }
 
 // 保存した日付も再利用する。日付の展開・年の補完・未来日の判定を再現できる。
-export async function openPages(dir: string, live: boolean) {
+export async function openPages(dir: string, live: boolean, maxRequests = Infinity) {
   const path = join(dir, "pages.json");
   let snapshot: Snapshot;
   try {
@@ -63,6 +63,7 @@ export async function openPages(dir: string, live: boolean) {
     snapshot = { crawlDate: toJstDateString(new Date()), pages: {} };
   }
   let lastRequest = 0;
+  let requests = 0;
   async function get(input: string) {
     const parsed = new URL(input);
     if (!["http:", "https:"].includes(parsed.protocol)) throw Error("HTTP(S) の URL が必要です");
@@ -71,6 +72,8 @@ export async function openPages(dir: string, live: boolean) {
     let saved = snapshot.pages[url];
     if (!saved) {
       if (!live) throw Error(`未保存の URL（オフライン）: ${url}`);
+      if (requests >= maxRequests) throw Error(`取得の上限（${maxRequests}回）: ${url}`);
+      requests++;
       await mkdir(dir, { recursive: true });
       await delay(Math.max(0, lastRequest + 1000 - Date.now()));
       lastRequest = Date.now();

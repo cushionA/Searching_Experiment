@@ -201,7 +201,11 @@ export function probeList(
   const [top, second] = groups;
   const candidates = groups
     .slice(0, 4)
-    .map(({ rows, ...stats }) => ({ ...stats, example: rows[0].url }));
+    .map(({ rows, ...stats }) => ({
+      ...stats,
+      example: rows[0].url,
+      urls: [...new Set(rows.map((r) => r.url))].slice(0, 5),
+    }));
   const nextPage = inferNextPage(page);
   const skip = (reason: string) => ({ list: null, reason, candidates, nextPage });
   if (!top) return skip("反復する3件以上のリンクなし");

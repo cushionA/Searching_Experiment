@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { CrawlSite } from "../shared/crawl-site.ts";
 import { expandSeedUrl, openPages } from "../src/pages.ts";
 import { extractListItems } from "../src/selectors.ts";
-import { extractFeedItems } from "../src/feed.ts";
+import { extractFeedItems, looksLikeFeed } from "../src/feed.ts";
 import { loadSiteDef, SURVEY_SITE_CODE_PATTERN } from "../survey/results.ts";
 import { judgeSite } from "../survey/judge.ts";
 import { observeSite } from "../survey/observe.ts";
@@ -47,9 +47,7 @@ export async function generate({
   const seedPage = await pages.get(expandSeedUrl(seed, crawlDate));
   if (seedPage.status !== 200 || seedPage.pdf) throw Error("一覧を読み取れません");
   const url = new URL(seedPage.url);
-  const rss = /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:rss|rdf:RDF|feed)\b/i.test(
-    seedPage.text,
-  );
+  const rss = looksLikeFeed(seedPage.text);
   const site: CrawlSite = {
     code,
     name: name ?? url.hostname,
