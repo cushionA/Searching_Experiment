@@ -213,7 +213,7 @@ class Engine:
         gate = {"kind": kind, "content": content, "config_hash": self.s["config_hash"]}
         gate["id"] = digest(gate)[:20]
         self.store.write("decision.json", gate)
-        atomic(self.store.artifact("DECISION.md"), ("# 人間の判断待ち\n\n" + f"種別: {kind}\n\n判断ID: `{gate['id']}`\n\n" + "対象・上限・提案を確認して、このIDを指定して承認または却下してください。\n\n```json\n" + encoded(content).decode("utf-8") + "\n```\n").encode("utf-8"))
+        atomic(self.store.artifact("DECISION.md"), ("# 計画・結果の確認待ち\n\n" + f"種別: {kind}\n\n判断ID: `{gate['id']}`\n\n" + "対象・上限・提案を確認し、このIDで判断と根拠を記録してください。依頼範囲内の公開情報の調査は、明示された条件に従ってエージェントが判断できます。\n\n```json\n" + encoded(content).decode("utf-8") + "\n```\n").encode("utf-8"))
         self.s["gate"] = gate
         self.s["status"] = "awaiting_human"
         self.store.event("human_gate", {"id": gate["id"], "kind": kind})
@@ -325,7 +325,7 @@ class Engine:
                 return self.store.status()
             context = {"objective": self.config["objective"], "report": report, "claims": self.s["claims"],
                        "observations": self.observations(self.s["arms"]["luna"]["pages"][-12:])}
-            form = {"request_id": "request_idをコピー", "findings": "検証結果から言えること", "limitations": "網羅性・鮮度・意味検証等の未確定事項", "next_experiment": "次の実験案。実行は人間判断後の別run"}
+            form = {"request_id": "request_idをコピー", "findings": "検証結果から言えること", "limitations": "網羅性・鮮度・意味検証等の未確定事項", "next_experiment": "次の実験案。実行する場合は別run"}
             if "discovery" in self.config:
                 context["observations"] = self.observations(self.s["arms"]["luna"]["pages"])
                 context["answer_note"] = "目的への回答を各statement最大300文字で作る。各文に実際に観測した出典と原文を1〜3件付ける。出典が文の内容を裏付けるか確認し、書誌情報だけならその範囲に限定する。情報不足ならanswerを空にし、unansweredへ明記する。"

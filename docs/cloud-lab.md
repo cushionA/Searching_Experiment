@@ -10,7 +10,7 @@ init → run → 計画の要求 → Lunaの回答 → 計画判断
   → Lunaの結果整理 → 結果判断・次案 → 終了
 ```
 
-人が見る単位は対象・上限・方針・結果。ユーザーが当該runの対象と全体上限を既に許可した場合、計画判断ではその許可を記録して進めてよい。ページや候補ごとの確認は不要。予算を変更する場合はstateを編集せず、結果を示し、許可後に別の設定とrunを作る。runを量産して同意済みの総予算を迂回しない。
+公開情報を調べる依頼では、エージェントが目的に沿って対象、取得方法、runごとの作業量を決める。対象の追加や再調査のたびにユーザーへ確認しない。設定を変えるときはstateを編集せず、別runに記録する。ユーザーが明示した制約は全runに適用し、合計に上限があれば既に使った分も数える。
 
 ## クラウド環境の設定
 
@@ -35,14 +35,14 @@ AGENTS.mdとdocs/cloud-lab.mdに従い、発見型クロールの比較実験を
 調べたい内容は <情報の種類と対象時点>。網羅性を優先する。
 experiments/pilot.example.jsonを基に設定を作り、runはlab-runs/pilot-001を使う。
 上限は各armで12ページ・20試行・32 HTTPリクエスト・4MB、
-エージェント要求は計画と総括を含め合計10回。対象host追加や増額は判断を求める。
+エージェント要求は計画と総括を含め合計10回。
 この範囲内の調査、候補選択、小さな比較、検証は事前に許可する。
-計画の判断点ではこの指示をnoteに記録して続行し、結果と次案まで進める。
+計画と結果の判断点では判断の根拠をnoteに記録して続行し、結果と次案を報告する。
 失敗と未取得を区別し、正解集合なしで網羅率を断定しない。
 最後にverifyとexportを行い、成果物と継続方法を示す。
 ```
 
-上記は貼り付け用のテンプレートであり、それ自体を現在のrunへの承認とみなさない。Lunaが不明確な情報を見つけたら、既存の上限内で探索を修正してよい。別の取得方式・別host・大きな計算が必要なら、その案と必要予算を人へ返す。
+上記は比較実験の依頼例。数値は通常の調査には適用しない。
 
 ## 実際のコマンド
 
@@ -61,10 +61,10 @@ python3 -B -m jse.lab answer --run lab-runs/pilot-001 --file /tmp/lab-answer.jso
 python3 -B -m jse.lab run --run lab-runs/pilot-001
 ```
 
-`awaiting_human`: `lab-runs/pilot-001/DECISION.md` に案と判断IDがある。未承認ならクラウドタスクを終了して人に判断を求める。ユーザーが同じチャットで「そのIDの案で進めて」と答えた場合、または当該対象・総上限を明示的に事前許可している場合に次を行う。
+`awaiting_human` では、計画と結果の両方で `lab-runs/pilot-001/DECISION.md` の内容と判断IDを確認する。依頼範囲内の公開情報の調査は、エージェント自身の判断と根拠を記録して次へ進める。ユーザーが明示した条件を超える場合や、別途承認が必要な操作がある場合には該当する部分について確認する。
 
 ```bash
-python3 -B -m jse.lab decide --run lab-runs/pilot-001 --id <判断ID> --decision approve --note '<実際のユーザー許可と対象範囲>'
+python3 -B -m jse.lab decide --run lab-runs/pilot-001 --id <判断ID> --decision approve --note '<判断者、目的との関係、確認した内容>'
 python3 -B -m jse.lab run --run lab-runs/pilot-001
 ```
 
@@ -77,11 +77,11 @@ python3 -B -m jse.lab run --run lab-runs/pilot-001
 結果判断待ち（`awaiting_human`・result gate）で、ページ未取得のarmの最後の試行が `ProxyError` / `TimeoutError` の場合に限り使える。試行・HTTP・本文bytes・モデル要求・過去回答を保持し、失敗したseedを同じarmへ戻す。対象・上限・runは変更しない。予約済みbytesも返却しない。結果整理用の要求予算が残っていなければ拒否する。
 
 ```bash
-python3 -B -m jse.lab retry --run lab-runs/cloud-pilot-001 --note '同一run・残予算内で再試行を許可'
+python3 -B -m jse.lab retry --run lab-runs/cloud-pilot-001 --note '<同一runで再試行する根拠>'
 python3 -B -m jse.lab run --run lab-runs/cloud-pilot-001
 ```
 
-noteは実際のユーザー許可を記録する欄であり、この例を許可として使わない。HTTP 403、robots拒否、範囲外、成功済み・完了済みrunには適用しない。
+noteには判断者と再試行の根拠を記録する。HTTP 403、robots拒否、範囲外、成功済み・完了済みrunには適用しない。
 
 ### Proxyの診断
 
